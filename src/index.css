@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Sinhala", "Noto Sans Tamil", "Nirmala UI", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-si: "Noto Sans Sinhala", "Iskoola Pota", "Nirmala UI", ui-sans-serif, sans-serif;
+
+  --animate-pop-in: pop-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-slide-down: slide-down 0.4s ease-out both;
+  --animate-wiggle: wiggle 1.4s ease-in-out infinite;
+  --animate-steam: steam 2.4s ease-in-out infinite;
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes slide-down {
+    from {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes wiggle {
+    0%,
+    60%,
+    100% {
+      transform: rotate(0);
+    }
+    10% {
+      transform: rotate(-16deg);
+    }
+    20% {
+      transform: rotate(14deg);
+    }
+    30% {
+      transform: rotate(-10deg);
+    }
+    40% {
+      transform: rotate(6deg);
+    }
+    50% {
+      transform: rotate(-2deg);
+    }
+  }
+  @keyframes steam {
+    0% {
+      opacity: 0;
+      transform: translateY(4px) scaleY(0.6);
+    }
+    40% {
+      opacity: 0.9;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-8px) scaleY(1.2);
+    }
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--color-stone-50);
+  background-image:
+    radial-gradient(60rem 30rem at 0% -10%, color-mix(in oklab, var(--color-amber-100) 70%, transparent), transparent 70%),
+    radial-gradient(50rem 30rem at 110% 0%, color-mix(in oklab, var(--color-orange-100) 45%, transparent), transparent 70%);
+  background-attachment: fixed;
+  color: var(--color-stone-900);
+  -webkit-font-smoothing: antialiased;
+}
+
+:lang(si),
+:lang(ta) {
+  line-height: 1.6;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--color-amber-500) 60%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

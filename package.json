@@ -1,0 +1,28 @@
+{
+  "name": "officemate",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:lan": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview",
+    "preview:lan": "vite preview --host",
+    "test": "node --test tests/logic.test.js",
+    "test:rules": "npx -y firebase-tools emulators:exec --only firestore,auth --project demo-teamate \"node --test tests/firestore.rules.test.js\""
+  },
+  "dependencies": {
+    "firebase": "^13.5.0",
+    "lucide-react": "^1.81.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.3.8"
+  }
+}

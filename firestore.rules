@@ -1,0 +1,89 @@
+rules_version = '2';
+
+// TeaMate Firestore rules.
+//
+// Every device signs in anonymously, so only the app (not random HTTP clients
+// without a Firebase session) can read or write.
+//
+// Orders: the document id must be "{date}_{session}_{nameKey}", which makes
+// one-order-per-person hold on the server (a second order for the same person
+// overwrites the first). Once the kitchen marks an order served it is LOCKED:
+// its content can no longer be overwritten. The only change still allowed is
+// flipping status/servedAt, which is the kitchen's "Undo".
+//
+// Note: there are no staff vs kitchen roles (everyone is anonymous), so these
+// rules stop accidental or app-level changes, not a determined insider.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validId(s) {
+      return s is string && s.matches('^[A-Za-z0-9_-]{1,40}$');
+    }
+
+    function validOrder(orderId) {
+      let d = request.resource.data;
+      return d.keys().hasAll(['id', 'name', 'nameKey', 'date', 'session', 'drink', 'sugar',
+                              'extras', 'note', 'snack', 'status', 'createdAt', 'updatedAt', 'snap'])
+        && d.keys().hasOnly(['id', 'name', 'nameKey', 'date', 'session', 'drink', 'sugar',
+                             'extras', 'note', 'snack', 'guestOf', 'guestName', 'status',
+                             'servedAt', 'createdAt', 'updatedAt', 'snap'])
+        && d.id == orderId
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.session in ['morning', 'afternoon']
+        && d.nameKey is string && d.nameKey.size() > 0
+        && orderId == d.date + '_' + d.session + '_' + d.nameKey
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && validId(d.drink)
+        && (d.sugar == '' || validId(d.sugar))
+        && validId(d.snack)
+        && d.extras is list && d.extras.size() <= 10
+        && d.note is string && d.note.size() <= 120
+        && d.status in ['pending', 'served']
+        && d.snap is map
+        && d.createdAt is number && d.updatedAt is number;
+    }
+
+    // The kitchen's served/undo toggle changes status and servedAt and nothing else.
+    // A customer resubmission always writes a new updatedAt, so it can never pass as
+    // a "status only" change: that is what keeps a served order locked.
+    function onlyStatusChange() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['status', 'servedAt']);
+    }
+
+    match /orders/{orderId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && validOrder(orderId) && request.resource.data.status == 'pending';
+      // Overwrite only while pending (the order lock); served orders accept only the status toggle.
+      allow update: if signedIn() && validOrder(orderId)
+        && (resource.data.status == 'pending' || onlyStatusChange());
+      allow delete: if signedIn();
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['date', 'session', 'readyAt', 'readyCount'])
+        && sessionId == request.resource.data.date + '_' + request.resource.data.session
+        && request.resource.data.readyAt is number;
+      allow delete: if signedIn();
+    }
+
+    // Kitchen menu (drinks, sugar levels, quick preferences, snacks), shared live with every device.
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && docId == 'menu'
+        && request.resource.data.keys().hasOnly(['version', 'drinks', 'sugars', 'extras', 'snacks', 'updatedAt'])
+        && request.resource.data.drinks is list && request.resource.data.drinks.size() <= 50
+        && request.resource.data.sugars is list && request.resource.data.sugars.size() <= 50
+        && request.resource.data.extras is list && request.resource.data.extras.size() <= 50
+        && request.resource.data.snacks is list && request.resource.data.snacks.size() <= 50;
+      allow delete: if false;
+    }
+  }
+}

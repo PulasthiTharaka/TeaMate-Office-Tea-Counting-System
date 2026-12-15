@@ -1,0 +1,40 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Environment: real Firebase config lives in .env and is never committed.
+# .env.example (placeholders only) IS committed.
+.env
+.env.*
+!.env.example
+
+# Firebase CLI and emulator files
+.firebase/
+.firebaserc
+*-debug.log
+firebase-debug.*.log
+.jt/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Local AI-assistant settings and notes
+.claude/settings.local.json
+GEMINI.md
