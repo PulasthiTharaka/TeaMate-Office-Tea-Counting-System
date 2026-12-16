@@ -1,25 +1,71 @@
 import { useEffect, useRef } from "react";
-import { Coffee, QrCode, Wifi, WifiOff, HardDrive, TriangleAlert, Clock, CalendarDays, LogOut, Building2 } from "lucide-react";
+import {
+  Coffee,
+  QrCode,
+  Wifi,
+  WifiOff,
+  HardDrive,
+  TriangleAlert,
+  Clock,
+  CalendarDays,
+  LogOut,
+  Building2,
+} from "lucide-react";
 import Bi from "./Bi.jsx";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
 import { DeptBadge, RolePill, cx } from "./ui.jsx";
 import { SESSIONS, T } from "../lib/constants.js";
 import { LOCALES, sub, tr, useLang } from "../lib/i18n.js";
-import { cutoffInfo, formatClock, formatDateLabel, formatDuration } from "../lib/time.js";
+import {
+  cutoffInfo,
+  formatClock,
+  formatDateLabel,
+  formatDuration,
+} from "../lib/time.js";
 
 function ConnectionPill({ status }) {
   const variants = {
-    live: { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", icon: Wifi, t: T.live, pulse: true },
-    connecting: { cls: "border-stone-200 bg-stone-50 text-stone-500", icon: Wifi, t: T.connecting },
-    offline: { cls: "border-amber-200 bg-amber-50 text-amber-800", icon: WifiOff, t: T.offline },
-    error: { cls: "border-red-200 bg-red-50 text-red-700", icon: TriangleAlert, t: T.syncError },
-    local: { cls: "border-stone-200 bg-stone-50 text-stone-600", icon: HardDrive, t: T.localOnly },
+    live: {
+      cls: "border-emerald-200 bg-emerald-50 text-emerald-700",
+      icon: Wifi,
+      t: T.live,
+      pulse: true,
+    },
+    connecting: {
+      cls: "border-stone-200 bg-stone-50 text-stone-500",
+      icon: Wifi,
+      t: T.connecting,
+    },
+    offline: {
+      cls: "border-amber-200 bg-amber-50 text-amber-800",
+      icon: WifiOff,
+      t: T.offline,
+    },
+    error: {
+      cls: "border-red-200 bg-red-50 text-red-700",
+      icon: TriangleAlert,
+      t: T.syncError,
+    },
+    local: {
+      cls: "border-stone-200 bg-stone-50 text-stone-600",
+      icon: HardDrive,
+      t: T.localOnly,
+    },
   };
   const v = variants[status.state] ?? variants.connecting;
   const Icon = v.icon;
-  const title = status.state === "local" ? "Firebase isn't configured: data is saved in this browser only. See README." : status.error ?? undefined;
+  const title =
+    status.state === "local"
+      ? "Firebase isn't configured: data is saved in this browser only. See README."
+      : (status.error ?? undefined);
   return (
-    <span title={title} className={cx("flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold", v.cls)}>
+    <span
+      title={title}
+      className={cx(
+        "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-bold",
+        v.cls,
+      )}
+    >
       {v.pulse ? (
         <span className="relative flex h-2 w-2">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
@@ -42,7 +88,10 @@ function CutoffText({ session, now }) {
     const secondary = sub(T.until1pm, lang);
     return (
       <span>
-        {tr(T.closesIn, lang)} <b className="tabular-nums text-amber-700">{formatDuration(info.msLeft)}</b>
+        {tr(T.closesIn, lang)}{" "}
+        <b className="tabular-nums text-amber-700">
+          {formatDuration(info.msLeft)}
+        </b>
         <span className="opacity-70">
           {" "}
           · {tr(T.until1pm, lang)}
@@ -51,7 +100,12 @@ function CutoffText({ session, now }) {
       </span>
     );
   }
-  const t = info.state === "closed" ? T.closedAt1pm : info.state === "upcoming" ? T.opensAt1pm : T.openAllDay;
+  const t =
+    info.state === "closed"
+      ? T.closedAt1pm
+      : info.state === "upcoming"
+        ? T.opensAt1pm
+        : T.openAllDay;
   return <Bi t={t} inline />;
 }
 
@@ -101,13 +155,21 @@ export default function Header({
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => document.documentElement.style.setProperty("--header-h", `${Math.ceil(el.offsetHeight)}px`));
+    const ro = new ResizeObserver(() =>
+      document.documentElement.style.setProperty(
+        "--header-h",
+        `${Math.ceil(el.offsetHeight)}px`,
+      ),
+    );
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   return (
-    <header ref={ref} className="relative z-30 border-b border-stone-200/70 bg-white/80 backdrop-blur-xl sm:sticky sm:top-0">
+    <header
+      ref={ref}
+      className="relative z-30 border-b border-stone-200/70 bg-white/80 backdrop-blur-xl sm:sticky sm:top-0"
+    >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3">
         {/* Brand + who/where */}
         <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -118,12 +180,19 @@ export default function Header({
           </div>
           <div className="min-w-0">
             <h1 className="flex min-w-0 items-baseline gap-1.5 text-lg font-black tracking-tight text-stone-900 sm:text-xl">
-              TeaMate <span className="hidden truncate text-sm font-semibold text-stone-400 md:inline">{profile?.displayName}</span>
+              TeaMate{" "}
+              <span className="hidden truncate text-sm font-semibold text-stone-400 md:inline">
+                {profile?.displayName}
+              </span>
             </h1>
             <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5">
               {profile && <RolePill role={profile.role} />}
               {depts.length > 1 && onDeptChange ? (
-                <DeptSwitcher depts={depts} value={dept?.id ?? ""} onChange={onDeptChange} />
+                <DeptSwitcher
+                  depts={depts}
+                  value={dept?.id ?? ""}
+                  onChange={onDeptChange}
+                />
               ) : (
                 <DeptBadge dept={dept} />
               )}
@@ -146,24 +215,30 @@ export default function Header({
               </span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onSignOut}
-            aria-label={T.signOut.en}
-            title={T.signOut.en}
-            className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-          >
-            <LogOut className="h-4 w-4" />
-            <span className="hidden sm:inline">
-              <Bi t={T.signOut} inline subClassName="hidden xl:inline" />
-            </span>
-          </button>
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              aria-label={T.signOut.en}
+              title={T.signOut.en}
+              className="flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">
+                <Bi t={T.signOut} inline subClassName="hidden xl:inline" />
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Session · language · clock */}
         <div className="flex w-full flex-wrap items-center gap-2">
           {showSessions && (
-            <div className="grid w-full grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 sm:w-auto" role="radiogroup" aria-label="Tea session">
+            <div
+              className="grid w-full grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1 sm:w-auto"
+              role="radiogroup"
+              aria-label="Tea session"
+            >
               {Object.values(SESSIONS).map((s) => {
                 const Icon = s.icon;
                 const active = session === s.id;
@@ -176,12 +251,24 @@ export default function Header({
                     onClick={() => onSessionChange(s.id)}
                     className={cx(
                       "relative flex min-w-0 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition sm:px-4",
-                      active ? "bg-white text-stone-900 shadow-sm" : "text-stone-500 hover:text-stone-800"
+                      active
+                        ? "bg-white text-stone-900 shadow-sm"
+                        : "text-stone-500 hover:text-stone-800",
                     )}
                   >
-                    <Icon className={cx("h-4 w-4 shrink-0", active && "text-amber-600")} />
+                    <Icon
+                      className={cx(
+                        "h-4 w-4 shrink-0",
+                        active && "text-amber-600",
+                      )}
+                    />
                     <Bi t={s} className="items-start text-left leading-tight" />
-                    {activeSession === s.id && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500" title={T.now.en} />}
+                    {activeSession === s.id && (
+                      <span
+                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-500"
+                        title={T.now.en}
+                      />
+                    )}
                   </button>
                 );
               })}

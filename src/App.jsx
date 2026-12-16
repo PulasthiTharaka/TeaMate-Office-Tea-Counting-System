@@ -160,7 +160,7 @@ export default function App() {
           onShare={dept ? () => setShareOpen(true) : null}
           lang={lang}
           onLangChange={changeLang}
-          onSignOut={doSignOut}
+          onSignOut={auth.status === "loading" ? null : doSignOut}
         />
 
         <main className={`mx-auto space-y-5 px-4 pb-16 pt-5 ${wide ? "max-w-7xl" : "max-w-2xl"}`}>
