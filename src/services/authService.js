@@ -19,6 +19,7 @@ import {
   onAuthStateChanged,
   initializeAuth,
   inMemoryPersistence,
+  connectAuthEmulator,
 } from "firebase/auth";
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import {
@@ -32,6 +33,7 @@ import {
   listenLocal,
   randomId,
   readLocal,
+  useEmulators,
   reportError,
   reportSnapshot,
   usernameToEmail,
@@ -187,6 +189,7 @@ function helperAuth() {
   if (adminHelperAuth) return adminHelperAuth;
   const app = getApps().find((a) => a.name === "teamate-admin-helper") ?? initializeApp(firebaseConfig, "teamate-admin-helper");
   adminHelperAuth = initializeAuth(app, { persistence: inMemoryPersistence });
+  if (useEmulators) connectAuthEmulator(adminHelperAuth, "http://127.0.0.1:9099", { disableWarnings: true });
   return adminHelperAuth;
 }
 

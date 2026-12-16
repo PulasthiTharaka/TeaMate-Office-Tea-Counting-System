@@ -263,6 +263,21 @@ npm run test:rules  # 10 security-rules tests (Auth + Firestore emulators, needs
 $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$PWD\.jt"; mkdir .jt -Force; npm run test:rules
 ```
 
+### Try the Firebase version locally (emulators)
+
+Run the real Firebase code path (Authentication, Firestore, rules, live sync) without touching a real project:
+
+1. Create `.env.emulator.local`:
+   ```ini
+   VITE_USE_EMULATORS=true
+   VITE_FIREBASE_API_KEY=demo-key
+   VITE_FIREBASE_AUTH_DOMAIN=demo-teamate.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=demo-teamate
+   VITE_FIREBASE_APP_ID=demo-app
+   ```
+2. In one terminal: `npm run emulators` (needs Java). In another: `npm run dev:emulator`.
+3. Open `http://localhost:5173` for one user and `http://127.0.0.1:5173` for a second one (different origins keep separate sign-ins), e.g. a tea maker and a staff member side by side.
+
 ## Scripts
 
 | Command | What it does |
@@ -272,6 +287,7 @@ $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$PWD\.jt"; mkdir .jt -Forc
 | `npm run preview` / `preview:lan` | Serve the production build |
 | `npm test` | Logic tests |
 | `npm run test:rules` | Security-rules tests (emulators) |
+| `npm run emulators` / `dev:emulator` | Local Auth + Firestore emulators / the app connected to them |
 | `npm run deploy` | Build, then deploy Hosting + `firestore.rules` |
 | `npm run deploy:rules` | Publish `firestore.rules` only |
 

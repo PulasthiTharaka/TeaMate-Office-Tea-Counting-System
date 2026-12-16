@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Coffee, AtSign, KeyRound, User, Building2, LogIn, UserPlus, ShieldCheck, Info } from "lucide-react";
 import Bi from "./Bi.jsx";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
@@ -38,6 +38,15 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
 
   const creating = isSetup || mode === "signup";
 
+  // In Firebase mode the departments arrive after the first render: apply the invite
+  // link then (unless the user has already switched tabs themselves).
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!invited || touched.current) return;
+    setMode("signup");
+    setDeptId(invited.id);
+  }, [invited?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -62,6 +71,7 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
   };
 
   const switchMode = (next) => {
+    touched.current = true;
     setMode(next);
     setError(null);
     setPassword("");

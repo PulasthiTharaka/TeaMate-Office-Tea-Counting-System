@@ -9,8 +9,14 @@
  *     VITE_FIREBASE_* variables are not set; great for demos, NOT secure.
  */
 import { initializeApp, getApps, getApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
+import {
+  initializeFirestore,
+  getFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  connectFirestoreEmulator,
+} from "firebase/firestore";
 import { loadJSON, saveJSON } from "../lib/storage.js";
 
 const env = import.meta.env;
@@ -22,6 +28,9 @@ export const firebaseConfig = {
   messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: env.VITE_FIREBASE_APP_ID,
 };
+
+/** Dev only: VITE_USE_EMULATORS=true talks to the local Auth + Firestore emulators (see README → Testing). */
+export const useEmulators = env.VITE_USE_EMULATORS === "true";
 
 export const backendMode =
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId ? "firebase" : "local";
@@ -43,7 +52,12 @@ export function firebase() {
   } catch {
     db = getFirestore(app); // already initialised (e.g. after a hot reload)
   }
-  fb = { app, auth: getAuth(app), db };
+  const auth = getAuth(app);
+  if (useEmulators) {
+    connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+    connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  }
+  fb = { app, auth, db };
   return fb;
 }
 
@@ -96,11 +110,20 @@ export function onStatus(fn) {
   return () => statusListeners.delete(fn);
 }
 
-/** Called by every Firestore listener when a snapshot arrives. */
+/**
+ * Called by every Firestore listener when a snapshot arrives. A new listener's first
+ * snapshot always comes from the cache, so "offline" is decided by the browser's
+ * connectivity (below), not by fromCache; any server snapshot means "live".
+ */
 export function reportSnapshot(snap) {
-  if (backendMode !== "firebase") return;
-  if (!snap.metadata.fromCache) reachedServer = true;
-  if (reachedServer) setStatus({ state: snap.metadata.fromCache ? "offline" : "live" });
+  if (backendMode !== "firebase" || snap.metadata.fromCache) return;
+  reachedServer = true;
+  if (status.state !== "live") setStatus({ state: "live" });
+}
+
+if (backendMode === "firebase" && typeof window !== "undefined") {
+  window.addEventListener("offline", () => setStatus({ state: "offline" }));
+  window.addEventListener("online", () => reachedServer && setStatus({ state: "live" }));
 }
 
 export function reportError(err) {

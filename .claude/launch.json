@@ -28,6 +28,19 @@
         "localtest"
       ],
       "port": 5174
+    },
+    {
+      "name": "officemate-emulator",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:emulator",
+        "--",
+        "--port",
+        "5175",
+        "--strictPort"
+      ],
+      "port": 5175
     }
   ]
 }
