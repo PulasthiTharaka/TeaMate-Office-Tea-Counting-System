@@ -1,15 +1,19 @@
 import { useMemo, useState } from "react";
-import { BellRing, RotateCcw, Coffee, CircleCheck, ClipboardList, BookOpen } from "lucide-react";
+import { BellRing, RotateCcw, Coffee, CircleCheck, ClipboardList, BookOpen, History } from "lucide-react";
 import Bi from "./Bi.jsx";
 import BatchSummary from "./BatchSummary.jsx";
 import OrderCard from "./OrderCard.jsx";
 import MenuManager from "./MenuManager.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
+import HistoryList from "./HistoryList.jsx";
+import { EmptyState, Loading, Tabs, cx } from "./ui.jsx";
 import { SESSIONS, T } from "../lib/constants.js";
 import { isServed, summarize } from "../lib/orders.js";
 import { LOCALES, sub, tr, useLang } from "../lib/i18n.js";
-import { formatClock, formatDateLabel } from "../lib/time.js";
-import { setServed, deleteOrder, resetSession, notifyTeaReady, saveMenu } from "../services/orderService.js";
+import { formatClock, formatDateLabel, localDateKey } from "../lib/time.js";
+import { useBoard, useDeptOrders } from "../hooks/useData.js";
+import { deleteOrder, notifyTeaReady, resetSession, setServed } from "../services/orderService.js";
+import { saveMenu } from "../services/deptService.js";
 
 const FILTERS = [
   { id: "pending", t: T.toServe },
@@ -17,82 +21,70 @@ const FILTERS = [
   { id: "all", t: T.all },
 ];
 
-function KitchenTabs({ view, onChange, activeCount }) {
-  const tabs = [
-    { id: "orders", t: T.ordersTab, icon: ClipboardList },
-    { id: "menu", t: T.menuTab, icon: BookOpen, badge: activeCount },
-  ];
-  return (
-    <div className="flex gap-1.5">
-      {tabs.map(({ id, t, icon: Icon, badge }) => {
-        const active = view === id;
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => onChange(id)}
-            aria-pressed={active}
-            className={`flex min-w-0 items-center gap-2 rounded-2xl border px-4 py-2.5 text-sm font-extrabold transition ${
-              active
-                ? "border-amber-500 bg-amber-50 text-amber-800 ring-4 ring-amber-500/15"
-                : "border-stone-200 bg-white text-stone-600 hover:border-stone-300"
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <Bi t={t} className="leading-tight" />
-            {badge != null && (
-              <span className="rounded-full bg-stone-900 px-1.5 text-[11px] font-black tabular-nums text-amber-50">{badge}</span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
+const HISTORY_DAYS = 30;
+
+function DeptHistory({ deptId }) {
+  const from = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - HISTORY_DAYS);
+    return localDateKey(d);
+  }, []);
+  const orders = useDeptOrders([deptId], from);
+  return <HistoryList orders={orders} showOwner title={T.tabDeptHistory} emptyBody={T.noData} />;
 }
 
-export default function KitchenView({ date, session, now, orders, menu, readyAt, onToast }) {
+/** Tea maker workspace for one department: live board, menu CRUD and history. */
+export default function KitchenView({ dept, date, session, now, menu, readyAt, onToast }) {
   const lang = useLang();
   const locale = LOCALES[lang];
-  const [view, setView] = useState("orders");
+  const [view, setView] = useState("board");
   const [filter, setFilter] = useState("pending");
   const [confirmReset, setConfirmReset] = useState(false);
+  const board = useBoard(dept.id, date, session);
+  const orders = useMemo(() => board ?? [], [board]);
   const summary = useMemo(() => summarize(orders, menu), [orders, menu]);
   const S = SESSIONS[session];
   const SessionIcon = S.icon;
   const sessionSub = sub(S, lang);
 
   const fail = (err) => onToast({ type: "error", ...T.errSave, detail: err.message });
-
   const visible = orders.filter((o) => (filter === "pending" ? !isServed(o) : filter === "served" ? isServed(o) : true));
   const counts = { pending: summary.pendingCount, served: summary.servedCount, all: summary.total };
   const activeMenuCount = ["drinks", "snacks"].reduce((n, c) => n + (menu[c] ?? []).filter((i) => i.active).length, 0);
 
   const notify = () => {
-    notifyTeaReady(date, session).catch(fail);
+    notifyTeaReady(dept.id, date, session).catch(fail);
     onToast({ type: "success", ...T.notified });
   };
 
   const doReset = () => {
     setConfirmReset(false);
-    resetSession(
-      date,
-      session,
-      orders.map((o) => o.id)
-    ).catch(fail);
+    resetSession(dept.id, date, session, orders.map((o) => o.id)).catch(fail);
     onToast({ type: "info", ...T.sessionReset });
   };
 
   const onSaveMenu = (next, toast) => {
-    saveMenu(next).catch(fail);
+    saveMenu(dept.id, next).catch(fail);
     if (toast) onToast({ type: "success", ...toast });
   };
 
   return (
     <div className="space-y-5">
-      <KitchenTabs view={view} onChange={setView} activeCount={activeMenuCount} />
+      <Tabs
+        tabs={[
+          { id: "board", t: T.tabBoard, icon: ClipboardList, badge: summary.pendingCount },
+          { id: "menu", t: T.menuTab, icon: BookOpen, badge: activeMenuCount },
+          { id: "history", t: T.tabDeptHistory, icon: History },
+        ]}
+        value={view}
+        onChange={setView}
+        className="max-w-3xl"
+      />
 
       {view === "menu" ? (
         <MenuManager menu={menu} onSave={onSaveMenu} />
+      ) : view === "history" ? (
+        <DeptHistory deptId={dept.id} />
       ) : (
         <>
           {/* Session toolbar */}
@@ -106,18 +98,20 @@ export default function KitchenView({ date, session, now, orders, menu, readyAt,
                 <div className="min-w-0">
                   <p className="text-2xl font-black leading-tight">{tr(S, lang)}</p>
                   {sessionSub && <p className="text-base font-bold text-amber-300">{sessionSub}</p>}
-                  <p className="text-sm font-semibold text-stone-400">{formatDateLabel(now, locale)}</p>
+                  <p className="text-sm font-semibold text-stone-400">
+                    {formatDateLabel(now, locale)} · {tr(dept.name, lang)}
+                  </p>
                 </div>
               </div>
 
               <div className="grid flex-1 grid-cols-3 gap-2 lg:mx-6">
                 {[
                   { t: T.toServe, v: summary.pendingCount, cls: "text-amber-400" },
+                  { t: T.statCups, v: summary.pendingCups, cls: "text-amber-50" },
                   { t: T.servedCount, v: summary.servedCount, cls: "text-emerald-400" },
-                  { t: T.totalOrders, v: summary.total, cls: "text-amber-50" },
                 ].map((k) => (
                   <div key={k.t.en} className="min-w-0 rounded-2xl bg-white/5 px-1 py-3 text-center ring-1 ring-white/10 sm:px-2">
-                    <p className={`text-5xl font-black leading-none tabular-nums ${k.cls}`}>{k.v}</p>
+                    <p className={cx("text-4xl font-black leading-none tabular-nums sm:text-5xl", k.cls)}>{k.v}</p>
                     <p className="mt-1.5 text-[11px] font-bold text-stone-300 sm:text-xs">
                       <Bi t={k.t} className="items-center" />
                     </p>
@@ -154,19 +148,13 @@ export default function KitchenView({ date, session, now, orders, menu, readyAt,
             </div>
           </section>
 
-          {summary.total === 0 ? (
-            <div className="flex flex-col items-center gap-3 rounded-3xl border-2 border-dashed border-stone-300 bg-white/60 px-6 py-16 text-center">
-              <Coffee className="h-12 w-12 text-stone-300" />
-              <p className="text-2xl font-black text-stone-700">
-                <Bi t={T.noOrders} className="items-center" />
-              </p>
-              <p className="max-w-sm text-sm text-stone-500">
-                <Bi t={T.noOrdersHint} className="items-center" />
-              </p>
-            </div>
+          {board === null ? (
+            <Loading />
+          ) : summary.total === 0 ? (
+            <EmptyState icon={Coffee} title={T.noOrders} body={T.noOrdersHint} />
           ) : (
             <div className="grid gap-5 lg:grid-cols-[minmax(340px,420px)_1fr] lg:items-start">
-              <div className="lg:sticky lg:top-44">
+              <div className="lg:sticky lg:top-[calc(var(--header-h,11rem)+1rem)]">
                 <BatchSummary summary={summary} />
               </div>
 
@@ -177,9 +165,10 @@ export default function KitchenView({ date, session, now, orders, menu, readyAt,
                       key={f.id}
                       type="button"
                       onClick={() => setFilter(f.id)}
-                      className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
+                      className={cx(
+                        "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition sm:flex-row sm:gap-2 sm:px-2 sm:text-sm",
                         filter === f.id ? "bg-stone-900 text-amber-50 shadow" : "text-stone-500 hover:bg-stone-100"
-                      }`}
+                      )}
                     >
                       <Bi t={f.t} className="items-center text-center leading-tight" />
                       <span className="rounded-full bg-white/15 px-1.5 text-xs tabular-nums">{counts[f.id]}</span>
@@ -198,7 +187,7 @@ export default function KitchenView({ date, session, now, orders, menu, readyAt,
                         key={o.id}
                         order={o}
                         onToggleServed={(order) => setServed(order, !isServed(order)).catch(fail)}
-                        onDelete={(order) => deleteOrder(order.id).catch(fail)}
+                        onDelete={(order) => deleteOrder(order).catch(fail)}
                       />
                     ))}
                   </div>

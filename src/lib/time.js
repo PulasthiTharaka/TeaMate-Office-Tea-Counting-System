@@ -11,14 +11,14 @@ export function localDateKey(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** "morning" before 1:00 PM local time, "afternoon" from 1:00 PM onwards. */
+/** "morning" before 1:00 PM local time, "evening" from 1:00 PM onwards. */
 export function getActiveSession(date = new Date()) {
-  return date.getHours() < CUTOFF_HOUR ? "morning" : "afternoon";
+  return date.getHours() < CUTOFF_HOUR ? "morning" : "evening";
 }
 
 /**
  * Where a session stands relative to the 1:00 PM cutoff.
- * state: "open" | "closed" (morning after 1 PM) | "upcoming" (afternoon before 1 PM)
+ * state: "open" | "closed" (morning after 1 PM) | "upcoming" (evening before 1 PM)
  */
 export function cutoffInfo(session, now = new Date()) {
   const cutoff = new Date(now);

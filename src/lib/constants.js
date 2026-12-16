@@ -1,6 +1,6 @@
 import { Sun, Sunset } from "lucide-react";
 
-/** Morning orders close and afternoon orders open at this local hour (1:00 PM). */
+/** Morning orders close and evening orders open at this local hour (1:00 PM). */
 export const CUTOFF_HOUR = 13;
 
 /** How long the "Tea is ready" banner stays visible after the kitchen broadcasts it. */
@@ -9,10 +9,13 @@ export const READY_BANNER_MS = 15 * 60 * 1000;
 export const NAME_MAX = 40;
 export const NOTE_MAX = 120;
 export const ITEM_NAME_MAX = 40;
+/** Per order line: 1–10 of the same item. Per order: up to 20 different lines. */
+export const QTY_MAX = 10;
+export const ITEMS_MAX = 20;
 
 export const SESSIONS = {
   morning: { id: "morning", en: "Morning Tea", si: "උදේ තේ", ta: "காலை தேநீர்", icon: Sun },
-  afternoon: { id: "afternoon", en: "Afternoon Tea", si: "හවස තේ", ta: "பிற்பகல் தேநீர்", icon: Sunset },
+  evening: { id: "evening", en: "Evening Tea", si: "සවස තේ", ta: "மாலை தேநீர்", icon: Sunset },
 };
 export const SESSION_IDS = Object.keys(SESSIONS);
 
@@ -104,14 +107,14 @@ export const T = {
     ta: "நாள் முடியும் வரை திறந்திருக்கும்",
   },
   pastCutoff: {
-    en: "Morning orders closed at 1:00 PM — the kitchen may have finished.",
+    en: "Morning orders closed at 1:00 PM — the tea maker may have finished.",
     si: "උදේ ඇණවුම් ප.ව. 1:00 ට වසා ඇත — මුළුතැන්ගෙයි වැඩ අවසන් වෙලා ඇති.", // TODO(si)
     ta: "காலை ஆர்டர்கள் பி.ப. 1:00 க்கு மூடப்பட்டன — சமையலறை வேலை முடிந்திருக்கலாம்.",
   },
   preOrder: {
-    en: "You're ordering ahead for the afternoon session.",
-    si: "ඔබ හවස තේ සඳහා කලින් ඇණවුම් කරනවා.", // TODO(si)
-    ta: "நீங்கள் பிற்பகல் தேநீருக்கு முன்கூட்டியே ஆர்டர் செய்கிறீர்கள்.",
+    en: "You're ordering ahead for the evening session.",
+    si: "ඔබ සවස තේ සඳහා කලින් ඇණවුම් කරනවා.", // TODO(si)
+    ta: "நீங்கள் மாலை தேநீருக்கு முன்கூட்டியே ஆர்டர் செய்கிறீர்கள்.",
   },
 
   live: { en: "Live", si: "සජීවී", ta: "நேரலை" },
@@ -299,6 +302,7 @@ export const T = {
     si: "සිංහල / දෙමළ නමක් නැත: ඉංග්‍රීසි නම පෙන්වයි",
     ta: "சிங்களம் / தமிழ் பெயர் இல்லை: ஆங்கிலப் பெயர் காட்டப்படும்",
   },
+  // Kitchen PIN gate. TODO(si) TODO(ta): please review these new strings.
   errNameInvalid: {
     en: "Please use a name with at least one letter or number.",
     si: "කරුණාකර අවම වශයෙන් එක් අකුරක් හෝ අංකයක් සහිත නමක් භාවිතා කරන්න.",
@@ -319,4 +323,131 @@ export const T = {
     si: "සුරැකීමට නොහැකි විය — නැවත උත්සාහ කරන්න",
     ta: "சேமிக்க முடியவில்லை — மீண்டும் முயற்சிக்கவும்",
   },
+  /* ------------------------------ v4: accounts & roles ------------------------------ */
+  // TODO(si) TODO(ta): v4 strings below were translated without a native review.
+  signIn: { en: "Sign In", si: "පිවිසෙන්න", ta: "உள்நுழை" },
+  signUp: { en: "Sign Up", si: "ලියාපදිංචි වන්න", ta: "பதிவு செய்" },
+  signOut: { en: "Sign Out", si: "ඉවත් වන්න", ta: "வெளியேறு" },
+  signInTitle: { en: "Welcome back", si: "නැවත සාදරයෙන් පිළිගනිමු", ta: "மீண்டும் வருக" },
+  signInBody: { en: "Sign in to order tea for your department.", si: "ඔබේ අංශයට තේ ඇණවුම් කිරීමට පිවිසෙන්න.", ta: "உங்கள் பிரிவுக்கு தேநீர் ஆர்டர் செய்ய உள்நுழையவும்." },
+  signUpTitle: { en: "Join your department", si: "ඔබේ අංශයට එක්වන්න", ta: "உங்கள் பிரிவில் சேருங்கள்" },
+  signUpBody: { en: "Create your staff account in a few seconds.", si: "තත්පර කිහිපයකින් ඔබේ කාර්ය මණ්ඩල ගිණුම සාදන්න.", ta: "சில நொடிகளில் உங்கள் ஊழியர் கணக்கை உருவாக்குங்கள்." },
+  username: { en: "Username", si: "පරිශීලක නාමය", ta: "பயனர்பெயர்" },
+  password: { en: "Password", si: "මුරපදය", ta: "கடவுச்சொல்" },
+  confirmPassword: { en: "Confirm password", si: "මුරපදය තහවුරු කරන්න", ta: "கடவுச்சொல்லை உறுதிப்படுத்து" },
+  fullName: { en: "Full name", si: "සම්පූර්ණ නම", ta: "முழுப் பெயர்" },
+  department: { en: "Department", si: "අංශය", ta: "பிரிவு" },
+  chooseDepartment: { en: "Choose your department", si: "ඔබේ අංශය තෝරන්න", ta: "உங்கள் பிரிவைத் தேர்ந்தெடுக்கவும்" },
+  createAccount: { en: "Create account", si: "ගිණුම සාදන්න", ta: "கணக்கை உருவாக்கு" },
+  noAccount: { en: "New here?", si: "අලුත්ද?", ta: "புதியவரா?" },
+  haveAccount: { en: "Already have an account?", si: "දැනටමත් ගිණුමක් තිබේද?", ta: "ஏற்கனவே கணக்கு உள்ளதா?" },
+  invitedTo: { en: "You're joining", si: "ඔබ එක්වන්නේ", ta: "நீங்கள் சேருவது" },
+  usernameHint: { en: "3–24 characters: lowercase letters, numbers, dot, dash or underscore.", si: "අකුරු 3–24: කුඩා අකුරු, ඉලක්කම්, තිත, ඉර හෝ යටි ඉර.", ta: "3–24 எழுத்துகள்: சிறிய எழுத்துகள், எண்கள், புள்ளி, கோடு அல்லது அடிக்கோடு." },
+  errUsername: { en: "Username must be 3–24 characters: lowercase letters, numbers, dot, dash or underscore.", si: "පරිශීලක නාමය අකුරු 3–24ක් විය යුතුය: කුඩා අකුරු, ඉලක්කම්, තිත, ඉර හෝ යටි ඉර.", ta: "பயனர்பெயர் 3–24 எழுத்துகள்: சிறிய எழுத்துகள், எண்கள், புள்ளி, கோடு அல்லது அடிக்கோடு." },
+  errPassword: { en: "Password must be at least 6 characters.", si: "මුරපදය අවම වශයෙන් අකුරු 6ක් විය යුතුය.", ta: "கடவுச்சொல் குறைந்தது 6 எழுத்துகள் இருக்க வேண்டும்." },
+  errPasswordMatch: { en: "The two passwords don't match.", si: "මුරපද දෙක නොගැලපේ.", ta: "இரண்டு கடவுச்சொற்களும் பொருந்தவில்லை." },
+  errFullName: { en: "Please enter your name (letters or numbers).", si: "කරුණාකර ඔබේ නම ඇතුළත් කරන්න.", ta: "உங்கள் பெயரை உள்ளிடவும்." },
+  errDept: { en: "Please choose a department.", si: "කරුණාකර අංශයක් තෝරන්න.", ta: "ஒரு பிரிவைத் தேர்ந்தெடுக்கவும்." },
+  errBadLogin: { en: "Incorrect username or password.", si: "පරිශීලක නාමය හෝ මුරපදය වැරදියි.", ta: "பயனர்பெயர் அல்லது கடவுச்சொல் தவறு." },
+  errUsernameTaken: { en: "That username is already taken.", si: "එම පරිශීලක නාමය දැනටමත් භාවිතයේ ඇත.", ta: "அந்த பயனர்பெயர் ஏற்கனவே பயன்பாட்டில் உள்ளது." },
+  errAuth: { en: "Couldn't complete that. Please try again.", si: "එය සම්පූර්ණ කළ නොහැකි විය. නැවත උත්සාහ කරන්න.", ta: "அதை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்." },
+  noDepartments: { en: "No departments yet. Ask your admin to create one.", si: "තවම අංශ නැත. එකක් සාදන ලෙස පරිපාලකගෙන් ඉල්ලන්න.", ta: "இன்னும் பிரிவுகள் இல்லை. ஒன்றை உருவாக்க நிர்வாகியிடம் கேளுங்கள்." },
+  accountDisabled: { en: "This account is disabled. Please contact your admin.", si: "මෙම ගිණුම අක්‍රිය කර ඇත. පරිපාලක අමතන්න.", ta: "இந்தக் கணக்கு முடக்கப்பட்டுள்ளது. நிர்வாகியைத் தொடர்பு கொள்ளுங்கள்." },
+  profileMissing: { en: "This login has no TeaMate account any more. Please contact your admin.", si: "මෙම පිවිසුමට තවදුරටත් TeaMate ගිණුමක් නැත. පරිපාලක අමතන්න.", ta: "இந்த உள்நுழைவுக்கு இனி TeaMate கணக்கு இல்லை. நிர்வாகியைத் தொடர்பு கொள்ளுங்கள்." },
+  noDeptAssigned: { en: "You aren't assigned to a department yet. Ask your admin.", si: "ඔබව තවම අංශයකට පවරා නැත. පරිපාලකගෙන් අසන්න.", ta: "நீங்கள் இன்னும் ஒரு பிரிவுக்கு ஒதுக்கப்படவில்லை. நிர்வாகியிடம் கேளுங்கள்." },
+  adminSetupTitle: { en: "Set up TeaMate", si: "TeaMate සකසන්න", ta: "TeaMate-ஐ அமைக்கவும்" },
+  adminSetupBody: { en: "Create the Super Admin account. This screen appears only once, before any admin exists.", si: "Super Admin ගිණුම සාදන්න. මෙම තිරය දිස්වන්නේ එක් වරක් පමණි.", ta: "Super Admin கணக்கை உருவாக்குங்கள். இந்தத் திரை ஒருமுறை மட்டுமே தோன்றும்." },
+  createAdmin: { en: "Create Admin account", si: "Admin ගිණුම සාදන්න", ta: "Admin கணக்கை உருவாக்கு" },
+  loading: { en: "Loading…", si: "පූරණය වෙමින්…", ta: "ஏற்றுகிறது…" },
+  roleAdmin: { en: "Admin", si: "පරිපාලක", ta: "நிர்வாகி" },
+  roleTeaMaker: { en: "Tea Maker", si: "තේ සාදන්නා", ta: "தேநீர் தயாரிப்பாளர்" },
+  roleStaff: { en: "Staff", si: "කාර්ය මණ්ඩලය", ta: "ஊழியர்" },
+
+  /* ------------------------------ v4: navigation ------------------------------ */
+  tabHistory: { en: "My History", si: "මගේ ඉතිහාසය", ta: "எனது வரலாறு" },
+  tabBoard: { en: "Kitchen Board", si: "මුළුතැන්ගෙයි පුවරුව", ta: "சமையலறைப் பலகை" },
+  tabDeptHistory: { en: "History", si: "ඉතිහාසය", ta: "வரலாறு" },
+  tabOverview: { en: "Overview", si: "දළ විශ්ලේෂණය", ta: "கண்ணோட்டம்" },
+  tabDepartments: { en: "Departments", si: "අංශ", ta: "பிரிவுகள்" },
+  tabTeam: { en: "Tea Makers", si: "තේ සාදන්නන්", ta: "தேநீர் தயாரிப்பாளர்கள்" },
+  tabPeople: { en: "People", si: "පුද්ගලයින්", ta: "நபர்கள்" },
+
+  /* ------------------------------ v4: ordering ------------------------------ */
+  addToOrder: { en: "Add to order", si: "ඇණවුමට එක් කරන්න", ta: "ஆர்டரில் சேர்" },
+  qty: { en: "Qty", si: "ප්‍රමාණය", ta: "அளவு" },
+  yourTray: { en: "Your order", si: "ඔබේ ඇණවුම", ta: "உங்கள் ஆர்டர்" },
+  guestTray: { en: "Guest order", si: "අමුත්තාගේ ඇණවුම", ta: "விருந்தினர் ஆர்டர்" },
+  trayEmpty: { en: "Nothing added yet. Pick a drink or snack, set the quantity and tap Add.", si: "තවම කිසිවක් එක් කර නැත. පානයක් හෝ කෑමක් තෝරා ප්‍රමාණය සකසා එක් කරන්න.", ta: "இன்னும் எதுவும் சேர்க்கப்படவில்லை. பானம் அல்லது சிற்றுண்டியைத் தேர்ந்து அளவை அமைத்து சேர்க்கவும்." },
+  sendOrder: { en: "Send Order", si: "ඇණවුම යවන්න", ta: "ஆர்டரை அனுப்பு" },
+  orderSent: { en: "Order sent to the tea maker", si: "ඇණවුම තේ සාදන්නාට යවන ලදී", ta: "ஆர்டர் தேநீர் தயாரிப்பாளருக்கு அனுப்பப்பட்டது" },
+  added: { en: "Added", si: "එක් කළා", ta: "சேர்க்கப்பட்டது" },
+  remove: { en: "Remove", si: "ඉවත් කරන්න", ta: "நீக்கு" },
+  trayFull: { en: "An order can hold up to 20 different items.", si: "ඇණවුමකට විවිධ අයිතම 20ක් දක්වා තිබිය හැක.", ta: "ஒரு ஆர்டரில் 20 வெவ்வேறு பொருட்கள் வரை இருக்கலாம்." },
+  errTrayEmpty: { en: "Add at least one drink or snack first.", si: "මුලින් පානයක් හෝ කෑමක් එක් කරන්න.", ta: "முதலில் ஒரு பானம் அல்லது சிற்றுண்டியைச் சேர்க்கவும்." },
+  errGuestName: { en: "Please enter the guest's name.", si: "කරුණාකර අමුත්තාගේ නම ඇතුළත් කරන්න.", ta: "விருந்தினரின் பெயரை உள்ளிடவும்." },
+  editingOrder: { en: "Editing your pending order. Change it and tap Update Order.", si: "ඔබේ අපේක්ෂිත ඇණවුම සංස්කරණය කරමින්. වෙනස් කර යාවත්කාලීන කරන්න.", ta: "நிலுவையிலுள்ள ஆர்டரைத் திருத்துகிறீர்கள். மாற்றி புதுப்பிக்கவும்." },
+  stopEditing: { en: "Stop editing", si: "සංස්කරණය නවත්වන්න", ta: "திருத்துவதை நிறுத்து" },
+  thisSession: { en: "This session", si: "මෙම වාරය", ta: "இந்த அமர்வு" },
+  forMyself: { en: "For me", si: "මට", ta: "எனக்கு" },
+  forGuest: { en: "For a guest", si: "අමුත්තෙකුට", ta: "விருந்தினருக்கு" },
+  reorderSame: { en: "Reorder same", si: "එයම නැවත ඇණවුම් කරන්න", ta: "அதையே மீண்டும் ஆர்டர் செய்" },
+  reorderAdded: { en: "Copied into today's order. Check it and tap Send.", si: "අද ඇණවුමට පිටපත් කළා. පරීක්ෂා කර යවන්න.", ta: "இன்றைய ஆர்டருக்கு நகலெடுக்கப்பட்டது. சரிபார்த்து அனுப்பவும்." },
+  reorderSkipped: { en: "Some items aren't on today's menu and were skipped.", si: "සමහර අයිතම අද මෙනුවේ නැති නිසා මඟ හැරිණි.", ta: "சில பொருட்கள் இன்றைய மெனுவில் இல்லாததால் தவிர்க்கப்பட்டன." },
+  noHistory: { en: "No orders yet. Your past orders will appear here.", si: "තවම ඇණවුම් නැත. ඔබේ පැරණි ඇණවුම් මෙහි දිස්වේ.", ta: "இன்னும் ஆர்டர்கள் இல்லை. உங்கள் பழைய ஆர்டர்கள் இங்கே தோன்றும்." },
+  today: { en: "Today", si: "අද", ta: "இன்று" },
+  items: { en: "items", si: "අයිතම", ta: "பொருட்கள்" },
+  guestOf: { en: "Guest of", si: "අමුත්තා:", ta: "விருந்தினர்:" },
+  newOrderHint: { en: "Your earlier order was served. Anything you send now is a new order.", si: "ඔබේ කලින් ඇණවුම පිළිගන්වා ඇත. දැන් යවන ඕනෑම දෙයක් නව ඇණවුමකි.", ta: "உங்கள் முந்தைய ஆர்டர் வழங்கப்பட்டது. இப்போது அனுப்புவது புதிய ஆர்டர்." },
+
+  /* ------------------------------ v4: admin ------------------------------ */
+  rangeToday: { en: "Today", si: "අද", ta: "இன்று" },
+  range7: { en: "7 days", si: "දින 7", ta: "7 நாட்கள்" },
+  range30: { en: "30 days", si: "දින 30", ta: "30 நாட்கள்" },
+  statOrders: { en: "Orders", si: "ඇණවුම්", ta: "ஆர்டர்கள்" },
+  statCups: { en: "Cups", si: "කෝප්ප", ta: "கோப்பைகள்" },
+  statSnacks: { en: "Snacks", si: "කෑම", ta: "சிற்றுண்டிகள்" },
+  statPeople: { en: "People", si: "පුද්ගලයින්", ta: "நபர்கள்" },
+  statPending: { en: "Pending now", si: "දැන් ඉතිරි", ta: "இப்போது நிலுவை" },
+  byDepartment: { en: "By department", si: "අංශ අනුව", ta: "பிரிவு வாரியாக" },
+  popularDrinks: { en: "Most popular drinks", si: "වැඩිපුරම ඉල්ලූ පාන", ta: "அதிகம் விரும்பிய பானங்கள்" },
+  popularSnacks: { en: "Most popular snacks", si: "වැඩිපුරම ඉල්ලූ කෑම", ta: "அதிகம் விரும்பிய சிற்றுண்டிகள்" },
+  recentOrders: { en: "Recent orders", si: "මෑත ඇණවුම්", ta: "சமீபத்திய ஆர்டர்கள்" },
+  noData: { en: "No orders in this period.", si: "මෙම කාලයේ ඇණවුම් නැත.", ta: "இந்தக் காலத்தில் ஆர்டர்கள் இல்லை." },
+  allDepartments: { en: "All departments", si: "සියලු අංශ", ta: "அனைத்துப் பிரிவுகளும்" },
+  addDepartment: { en: "Add department", si: "අංශයක් එක් කරන්න", ta: "பிரிவைச் சேர்" },
+  editDepartment: { en: "Edit department", si: "අංශය සංස්කරණය", ta: "பிரிவைத் திருத்து" },
+  deptName: { en: "Department name", si: "අංශයේ නම", ta: "பிரிவின் பெயர்" },
+  deptCode: { en: "Department code", si: "අංශ කේතය", ta: "பிரிவுக் குறியீடு" },
+  deptCodeHint: { en: "Used in the invite link (?dept=…). It can't be changed later.", si: "ආරාධනා සබැඳියේ භාවිතා වේ. පසුව වෙනස් කළ නොහැක.", ta: "அழைப்பு இணைப்பில் பயன்படுகிறது. பின்னர் மாற்ற முடியாது." },
+  errDeptCode: { en: "Code must be 2–31 characters: lowercase letters, numbers and dashes.", si: "කේතය අකුරු 2–31: කුඩා අකුරු, ඉලක්කම් සහ ඉරි.", ta: "குறியீடு 2–31 எழுத்துகள்: சிறிய எழுத்துகள், எண்கள், கோடுகள்." },
+  errDeptExists: { en: "That department code is already in use.", si: "එම අංශ කේතය දැනටමත් භාවිතයේ ඇත.", ta: "அந்தக் குறியீடு ஏற்கனவே பயன்பாட்டில் உள்ளது." },
+  errDeptName: { en: "Please enter a department name.", si: "අංශයේ නම ඇතුළත් කරන්න.", ta: "பிரிவின் பெயரை உள்ளிடவும்." },
+  openForSignUp: { en: "Open for sign-up", si: "ලියාපදිංචියට විවෘතයි", ta: "பதிவுக்குத் திறந்துள்ளது" },
+  closedForSignUp: { en: "Closed for sign-up", si: "ලියාපදිංචියට වසා ඇත", ta: "பதிவுக்கு மூடப்பட்டுள்ளது" },
+  inviteQr: { en: "Invite link & QR", si: "ආරාධනා සබැඳිය සහ QR", ta: "அழைப்பு இணைப்பு & QR" },
+  deleteDeptQ: { en: "Delete this department?", si: "මෙම අංශය මකන්නද?", ta: "இந்தப் பிரிவை நீக்கவா?" },
+  deleteDeptBody: { en: "Its menu, orders and history are deleted for good. Staff accounts stay, but lose this department.", si: "එහි මෙනුව, ඇණවුම් සහ ඉතිහාසය සදහටම මැකේ. කාර්ය මණ්ඩල ගිණුම් පවතී.", ta: "அதன் மெனு, ஆர்டர்கள், வரலாறு நிரந்தரமாக நீக்கப்படும். ஊழியர் கணக்குகள் இருக்கும்." },
+  yesDelete: { en: "Yes, delete", si: "ඔව්, මකන්න", ta: "ஆம், நீக்கு" },
+  deptSaved: { en: "Department saved", si: "අංශය සුරැකිණි", ta: "பிரிவு சேமிக்கப்பட்டது" },
+  deptDeleted: { en: "Department deleted", si: "අංශය මැකිණි", ta: "பிரிவு நீக்கப்பட்டது" },
+  members: { en: "members", si: "සාමාජිකයින්", ta: "உறுப்பினர்கள்" },
+  addTeaMaker: { en: "Add Tea Maker", si: "තේ සාදන්නෙකු එක් කරන්න", ta: "தேநீர் தயாரிப்பாளரைச் சேர்" },
+  editTeaMaker: { en: "Edit Tea Maker", si: "තේ සාදන්නා සංස්කරණය", ta: "தேநீர் தயாரிப்பாளரைத் திருத்து" },
+  assignedDepts: { en: "Assigned departments", si: "පවරා ඇති අංශ", ta: "ஒதுக்கப்பட்ட பிரிவுகள்" },
+  errPickDept: { en: "Pick at least one department.", si: "අවම වශයෙන් එක් අංශයක් තෝරන්න.", ta: "குறைந்தது ஒரு பிரிவைத் தேர்ந்தெடுக்கவும்." },
+  noTeaMakers: { en: "No tea makers yet. Add one and assign their departments.", si: "තවම තේ සාදන්නන් නැත.", ta: "இன்னும் தேநீர் தயாரிப்பாளர்கள் இல்லை." },
+  noPeople: { en: "Nobody has signed up yet. Share a department invite link.", si: "තවම කිසිවෙක් ලියාපදිංචි වී නැත.", ta: "இன்னும் யாரும் பதிவு செய்யவில்லை." },
+  userSaved: { en: "Account saved", si: "ගිණුම සුරැකිණි", ta: "கணக்கு சேமிக்கப்பட்டது" },
+  userRemoved: { en: "Account removed", si: "ගිණුම ඉවත් කළා", ta: "கணக்கு நீக்கப்பட்டது" },
+  enable: { en: "Enable", si: "සක්‍රිය කරන්න", ta: "இயக்கு" },
+  disable: { en: "Disable", si: "අක්‍රිය කරන්න", ta: "முடக்கு" },
+  disabled: { en: "Disabled", si: "අක්‍රියයි", ta: "முடக்கப்பட்டது" },
+  removeUserQ: { en: "Remove this account?", si: "මෙම ගිණුම ඉවත් කරන්නද?", ta: "இந்தக் கணக்கை நீக்கவா?" },
+  removeUserBody: { en: "They can't use TeaMate any more. Their past orders stay in the history.", si: "ඔවුන්ට තවදුරටත් TeaMate භාවිතා කළ නොහැක. පැරණි ඇණවුම් ඉතිහාසයේ පවතී.", ta: "அவர்களால் இனி TeaMate-ஐப் பயன்படுத்த முடியாது. பழைய ஆர்டர்கள் வரலாற்றில் இருக்கும்." },
+  yesRemove: { en: "Yes, remove", si: "ඔව්, ඉවත් කරන්න", ta: "ஆம், நீக்கு" },
+  passwordSetOnce: { en: "Share the password with them privately. They can sign in straight away.", si: "මුරපදය ඔවුන්ට පෞද්ගලිකව දෙන්න.", ta: "கடவுச்சொல்லை அவர்களிடம் தனிப்பட்ட முறையில் பகிருங்கள்." },
+  liveNow: { en: "Live now", si: "දැන්", ta: "இப்போது" },
+  addsToPending: { en: "You have a pending order this session: these items will be added to it.", si: "මෙම වාරයේ ඔබට අපේක්ෂිත ඇණවුමක් ඇත: මෙම අයිතම එයට එක් වේ.", ta: "இந்த அமர்வில் நிலுவையிலுள்ள ஆர்டர் உள்ளது: இவை அதில் சேர்க்கப்படும்." },
+  showMore: { en: "Show more", si: "තවත් පෙන්වන්න", ta: "மேலும் காட்டு" },
+  whoOrdered: { en: "Ordered by", si: "ඇණවුම් කළේ", ta: "ஆர்டர் செய்தவர்" },
 };

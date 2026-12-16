@@ -2,16 +2,18 @@
 
 # ☕ TeaMate
 
-**The office tea break, sorted. Order in seconds, and the kitchen sees every cup live.**
+**The office pantry, sorted. Every department orders in seconds; every tea maker sees exactly what to brew.**
 
 *TeaMate is the first module of **OfficeMate**, a small suite of everyday office utilities.*
 
 English · සිංහල · தமிழ்
 
+### 🌐 Live app: **[tea-mate-1dac5.web.app](https://tea-mate-1dac5.web.app)**
+
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![Vite 8](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firestore-realtime-ffca28?logo=firebase&logoColor=black)
+![Firebase](https://img.shields.io/badge/Firebase-Auth_+_Firestore-ffca28?logo=firebase&logoColor=black)
 ![JavaScript](https://img.shields.io/badge/JavaScript-no_TypeScript-f7df1e?logo=javascript&logoColor=black)
 
 </div>
@@ -20,56 +22,67 @@ English · සිංහල · தமிழ்
 
 ## The problem
 
-Twice a day, the office tea-maker walks from desk to desk (or shouts across the floor) asking who wants what. *Milk tea or plain? Sugar? Coffee for the visitor?* Orders get forgotten, the same person orders twice, and nobody knows when the tea is actually ready.
+Twice a day, the office tea maker walks from desk to desk asking who wants what. *Milk tea or plain? Sugar? Two coffees for the visitors?* Orders get forgotten, departments get mixed up, and nobody knows when the tea is ready.
 
-**TeaMate fixes this.** Staff scan a QR code and order from their phones in English, Sinhala or Tamil. The kitchen gets one live board that says exactly what to make (*"3× Milk Tea, Normal Sugar"*), ticks orders off as they're served, and rings a chime on every device when tea is ready.
+**TeaMate fixes this for the whole building.** Each department gets its own invite QR code. Staff sign up once and order from their phones in English, Sinhala or Tamil, several items at a time, with quantities. Each department's tea makers get a live board that says exactly what to make (*"14× Milk Tea · Normal Sugar"*), tick orders off as they're served, and ring a chime on every device in the department when tea is ready. The admin sees consumption across every department.
 
 ## Screenshots
 
-| Order Tea (trilingual, "All" mode) | Kitchen board |
+| Staff: order tray with quantities | Tea maker: kitchen board |
 | :---: | :---: |
-| <img src="docs/screenshots/order-screen-desktop.png" alt="Order screen with drink, sugar, preference and snack cards, and the live order status card" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen view with batch summary, order cards and the Notify Tea Ready button" width="420"> |
+| <img src="docs/screenshots/order-screen-desktop.png" alt="Staff order screen with drink picker, quantity stepper and the order tray" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board with summed batch summary and order cards" width="420"> |
 
-| Kitchen menu & items manager | Mobile (375px) |
+| Admin: multi-department overview | Mobile (375px) |
 | :---: | :---: |
-| <img src="docs/screenshots/menu-manager.png" alt="Menu manager showing drinks with in-stock toggles, reorder, edit and delete controls" width="420"> | <img src="docs/screenshots/mobile-view.png" alt="Order screen on a 375px-wide phone" width="200"> |
+| <img src="docs/screenshots/admin-overview.png" alt="Admin overview with stat tiles and ranked bars per department, drink and snack" width="420"> | <img src="docs/screenshots/mobile-view.png" alt="Staff order screen on a 375px-wide phone" width="200"> |
 
 ---
 
+## Roles
+
+| | **Super Admin** | **Tea Maker** | **Staff** |
+| --- | --- | --- | --- |
+| How they get an account | First-run *Set up TeaMate* screen | Created by the admin | Sign up via a department link / QR |
+| Departments | All | The ones the admin assigns (one or more; switch in the header) | Exactly one |
+| Order tea (self and guests) | – | – | ✅ |
+| Edit / cancel own **pending** orders | – | – | ✅ |
+| Live kitchen board, Mark Served / Undo, delete | ✅ (via rules) | ✅ their departments | – |
+| Notify Tea Ready 🔔, Reset Session | ✅ (via rules) | ✅ their departments | – |
+| Menu & items CRUD | ✅ (via rules) | ✅ per department | – |
+| History | Every department (Overview) | Department history (30 days) | My History + *Reorder same* |
+| Departments, accounts, statistics | ✅ | – | – |
+
+Every permission in this table is enforced by `firestore.rules`, not just hidden in the UI.
+
 ## Features
 
-### For staff: Order Tea
-- **Trilingual UI.** Switch between `EN | සිං | தமிழ் | All` in the header. A single language shows English as a small subtitle; **All** shows English with Sinhala and Tamil beneath it. The choice is remembered per device.
-- **Fast ordering.** Choose a drink, a sugar level, optional quick preferences (*Extra Ginger, Strong, Less Milk*), a free-text note and a tea-time snack (*Biscuit, Wade, Fish Bun*). Only items the kitchen has in stock are shown.
-- **Recent-name pills.** Your name is remembered on your phone, so next time it's one tap.
-- **Live order status.** Your order card shows *Pending* → *Served & Locked* in real time, with Edit and Cancel while it's still pending.
-- **Guest orders.** Order for a visitor with *Order for a Guest*: they appear as `Mr. Jayasinghe (Guest of Kasun Perera)`.
+### Staff: order tea
+- **Sign up with a department link.** Scan the department's QR code (`?dept=it-dept`). The department is pre-selected, so you only pick a username, your full name and a password. Sessions persist across reloads; **Sign Out** is in the header.
+- **Multi-item orders with quantities.** Tap a drink, choose the sugar level and quick preferences (*Extra Ginger, Strong, Less Milk*), set the quantity with the `− 1 +` stepper (1–10) and **Add to order**. Snacks work the same. One order can hold *1× Milk Tea (Less Sugar) + 1× Coffee (No Sugar) + 2× Wade*. Identical lines merge automatically.
+- **Edit until served.** While the tea maker hasn't served it, change quantities, add or remove items, or cancel. Adding more items later in the session adds them to your pending order.
+- **Served = locked.** Once served, the order can't be changed or cancelled (in the UI, the service layer and the security rules). You can still send a new order in the same session.
+- **Guest orders.** Switch to *For a guest*, enter the name, and the order shows as *Mr. Silva (Guest of Kasun Perera)*.
+- **My History.** Every past order, grouped by date and session (Morning / Evening), with exact items, quantities, sugar levels, snacks, guests and status. **Reorder same** copies a past favourite into today's tray (items no longer on the menu are skipped).
+- **Live status and Tea is ready.** *Pending → Ready — come collect → Served & Locked*, plus a banner and chime when the tea maker taps 🔔.
 
-### For the kitchen: Kitchen View (`/#kitchen`)
-- **Batch summary.** Pending orders are grouped by drink + sugar level (*"2× Milk Tea · Less Sugar · 1× Extra Ginger"*), with per-drink totals and a snack count, so the kitchen knows exactly what to brew.
-- **Order cards.** Big, readable cards with *Mark Served* / *Undo* and a two-tap delete. Filter by *To serve*, *Served* or *All*.
-- **🔔 Notify Tea Ready.** Shows a banner on every open device for 15 minutes and plays a soft Web Audio API chime (no sound files).
-- **Reset Session.** Clears the current session's orders after a confirmation dialog. Other sessions, other days, the menu and saved names are untouched.
-- **Menu & Items manager.** Full CRUD for **Drinks**, **Sugar levels**, **Quick preferences** and **Snacks / Tea-Time Bites**:
-  - add, edit, delete and reorder (move up / down) items
-  - name each item in English, Sinhala and Tamil (Sinhala/Tamil fall back to English if left blank)
-  - pick an icon and colour for drinks, and a sugar-cube level for sugar options
-  - toggle **In stock / Out of stock** to hide an item without deleting it
-  - changes appear on everyone's order screen instantly
+### Tea makers: the kitchen board
+- **Batch summary with real quantities.** Pending items are summed by drink + sugar level across every order: *"14× Milk Tea · Normal Sugar · 6× Extra Ginger"*, with drink totals, snack totals and the total cups to make.
+- **Order cards** with each person's items, *Mark Served* / *Undo* and a two-tap delete; filter by *To serve / Served / All*.
+- **🔔 Notify Tea Ready** (banner + chime on every open device in the department) and **Reset Session**.
+- **Menu & Items per department.** Drinks, sugar levels, quick preferences and snacks: add, edit, delete, reorder, trilingual names, icons and colours, In stock / Out of stock. Each department has its own menu.
+- **Department history** for the last 30 days, and a department switcher for tea makers who serve several departments.
 
-### Rules the app enforces
-- **Automatic sessions.** **Morning Tea** before 1:00 PM and **Afternoon Tea** from 1:00 PM, using the device's local time (Sri Lanka, UTC+5:30). Dates are built from local date parts and never from `toISOString()`, so an order placed at 00:30 isn't filed under yesterday.
-- **One order per person per session.** Ordering again *replaces* your earlier order. Names are matched ignoring case and spacing ("Kasun Perera" = " kasun  PERERA "). This is enforced by the database rules, not just the UI.
-- **Served = locked.** Once the kitchen marks an order served, it can't be edited, replaced or cancelled, in the UI, in the service layer or by the security rules. The kitchen's **Undo** unlocks it.
-- **Guests are separate orders**, so a guest order can still be placed after your own was served. Give each guest a name to order for several.
+### Admin: departments, people and statistics
+- **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the full recent order log.
+- **Departments.** Create, rename (trilingual), close for sign-up, or delete (removes its menu, orders and history). Each has a code, an invite link and a printable **QR code**.
+- **Tea Makers.** Create accounts (username, password, display name) and assign one or more departments; edit, disable or remove them.
+- **People.** Everyone, filterable by department; disable or remove accounts.
 
-### Works with or without a backend
-- **Firebase mode.** Real-time sync across every phone and PC through Cloud Firestore, with an offline cache that catches up when the network returns.
-- **Local mode.** With no Firebase config the app still works fully, saving to `localStorage` on that one device (the header shows *This device only*). Great for trying it out or a single kitchen tablet.
-
-### Extras
-- **QR share modal.** *Share* shows a QR code of the app URL to stick on the pantry wall.
-- **Responsive.** Designed for 375px phones up to wide kitchen screens, with large tap targets and fonts that render Sinhala and Tamil properly (Noto Sans Sinhala / Tamil).
+### Everywhere
+- **Trilingual UI.** `EN | සිං | தமிழ் | All` on every screen, including sign-in. A single language shows English as a subtitle; **All** shows English with Sinhala and Tamil beneath.
+- **Automatic sessions.** **Morning Tea** before 1:00 PM and **Evening Tea** from 1:00 PM, using local time (Sri Lanka, UTC+5:30). Dates are built from local date parts, never `toISOString()`.
+- **Works with or without a backend.** Firebase mode syncs live across devices with an offline cache. Local mode (no Firebase config) keeps everything in that browser, which is ideal for a demo.
+- **Responsive.** Tested at 375px phones and 1280px desktops in all four language modes.
 
 ---
 
@@ -81,107 +94,83 @@ Twice a day, the office tea-maker walks from desk to desk (or shouts across the 
 | Build / dev server | **Vite 8** |
 | Styling | **Tailwind CSS v4** via `@tailwindcss/vite` (`@import "tailwindcss"`, no `tailwind.config.js`) |
 | Icons | **lucide-react** |
-| Backend (optional) | **Firebase**: Cloud Firestore + Anonymous Authentication |
+| Backend (optional) | **Firebase**: Authentication (Email/Password, used for usernames) + Cloud Firestore |
 | QR codes | `qrcode` |
 | Sound | Web Audio API (generated chime, no audio files) |
-| Tests | Node's built-in test runner; Firebase Emulator for security rules |
+| Tests | Node's built-in test runner; Firebase Emulator (Auth + Firestore) for security rules |
 
 ## Project structure
 
 ```
 OfficeMate/
-├── index.html                  # Vite entry; loads Inter + Noto Sans Sinhala/Tamil fonts
-├── vite.config.js              # React + Tailwind plugins, vendor/firebase chunk split
 ├── firebase.json               # Firestore rules, Hosting (dist/) and emulator config
-├── firestore.rules             # Server-side security & data-validation rules
-├── .env.example                # Firebase web config template (copy to .env)
-├── docs/screenshots/           # Images used in this README
+├── firestore.rules             # Roles, department isolation and data validation
+├── .env.example                # Firebase web config + admin username template (copy to .env)
 ├── tests/
-│   ├── logic.test.js           # Names, one-order ids, batch maths, menu, Sri Lanka time
-│   └── firestore.rules.test.js # Rules tests against the local Firestore emulator
+│   ├── logic.test.js           # Tray/quantities, batch sums, history, reorder, stats, users, time
+│   └── firestore.rules.test.js # Rules tests: setup, roles, departments, orders, lock, isolation
 └── src/
-    ├── main.jsx                # React root
-    ├── App.jsx                 # App shell: language, session, tabs, toasts, #kitchen route
-    ├── index.css               # Tailwind import, @theme fonts, animations
-    ├── services/
-    │   └── orderService.js     # THE ONLY file that talks to a database
-    │                           #   Firestore backend + localStorage fallback, same API:
-    │                           #   subscribeSession, saveOrder/upsertOrder, cancelOrder,
-    │                           #   setServed, deleteOrder, resetSession, notifyTeaReady,
-    │                           #   subscribeMenu, saveMenu
-    ├── hooks/
-    │   ├── useNow.js           # Ticking clock
-    │   ├── useSessionOrders.js # Live orders + tea-ready flag for a date/session
-    │   ├── useTeaReady.js      # Banner visibility + chime once per alert
-    │   └── useMenu.js          # Live menu
+    ├── App.jsx                 # Auth gate and role routing (Admin / Tea Maker / Staff)
+    ├── services/               # THE ONLY code that talks to a backend (Firebase or localStorage)
+    │   ├── backend.js          #   Firebase init, connection status, local store
+    │   ├── authService.js      #   setup, sign in/up/out, tea maker accounts, users
+    │   ├── deptService.js      #   departments and per-department menus
+    │   └── orderService.js     #   orders, board/history subscriptions, served, reset, tea ready
+    ├── hooks/useData.js        # Live subscriptions as React hooks
     ├── lib/
-    │   ├── constants.js        # Session cutoff (13:00), limits, colour tones,
-    │   │                       #   and every UI string in en/si/ta
-    │   ├── menu.js             # Default menu, icon registry, menu normalisation
-    │   ├── i18n.js             # Languages, LangContext, tr()/sub() helpers
-    │   ├── time.js             # Local date keys, active session, cutoff countdown
-    │   ├── orders.js           # Name normalisation, order ids, buildOrder, batch summary
-    │   ├── storage.js          # localStorage keys and helpers, recent names
-    │   └── chime.js            # Web Audio chime
+    │   ├── orders.js           # Order bundles, tray merging, batch summary, history, statistics
+    │   ├── users.js            # Usernames, roles, profiles, departments, invite links
+    │   ├── menu.js             # Default menu, icons, menu normalisation
+    │   ├── constants.js        # Sessions, limits, colours and every UI string in en/si/ta
+    │   ├── i18n.js, time.js, storage.js, chime.js
     └── components/
-        ├── Header.jsx, LanguageSwitcher.jsx, TabSwitcher.jsx, TeaReadyBanner.jsx
-        ├── OrderView.jsx, MyOrderStatus.jsx          # Staff ordering
-        ├── KitchenView.jsx, BatchSummary.jsx, OrderCard.jsx
-        ├── MenuManager.jsx, MenuItemEditor.jsx       # Kitchen menu CRUD
-        ├── ShareModal.jsx, Modal.jsx, ConfirmModal.jsx, Toast.jsx
-        └── Bi.jsx, SectionCard.jsx                   # Trilingual label, card layout
+        ├── AuthScreen.jsx                     # Sign in / sign up / first-run admin setup
+        ├── StaffView.jsx, HistoryList.jsx     # Ordering tray, My History, Reorder same
+        ├── KitchenView.jsx, BatchSummary.jsx, OrderCard.jsx, MenuManager.jsx, MenuItemEditor.jsx
+        ├── AdminView.jsx                      # Overview, Departments, Tea Makers, People
+        ├── Header.jsx, ShareModal.jsx, OrderItems.jsx, ui.jsx, Bi.jsx, …
 ```
-
-To move to Supabase or another backend, re-implement the exported functions in `src/services/orderService.js`. No other file touches the database.
 
 ---
 
 ## Data model
 
-### Firestore collections
+### Firestore
 
-**`orders/{date}_{session}_{nameKey}`** holds one document per person (or guest) per session, for example `orders/2026-12-15_morning_kasun perera`.
+| Path | Contents |
+| --- | --- |
+| `config/setup` | `{ adminUid, createdAt }`, written once by the first-run setup. Readable by anyone (so the app knows whether to show setup). |
+| `users/{uid}` | `{ uid, username, displayName, role: admin \| teamaker \| staff, departmentIds[], active, createdAt, updatedAt }` |
+| `departments/{deptId}` | `{ id, name: { en, si, ta }, active, createdAt, updatedAt }`. `deptId` is the code used in `?dept=`. Readable by anyone (the sign-up form lists them). |
+| `departments/{deptId}/menu/current` | `{ drinks[], sugars[], extras[], snacks[], updatedAt }`, that department's menu |
+| `departments/{deptId}/sessions/{date}_{session}` | `{ date, session, readyAt, readyCount }`, the *Tea is ready* signal |
+| `departments/{deptId}/orders/{date}_{session}_{uid}_{random}` | One order (see below) |
+
+An **order**:
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `id` | string | Same as the document id |
-| `name` | string | Display name, e.g. `Kasun Perera` or `Mr. Jayasinghe (Guest of Kasun Perera)` |
-| `nameKey` | string | Normalised name: lowercase, single spaces, `/` → `-` |
-| `date` | string | Local `YYYY-MM-DD` |
-| `session` | string | `morning` or `afternoon` |
-| `drink`, `sugar`, `snack` | string | Menu item ids (`sugar` may be `''`; `snack` is `none` for "just tea") |
-| `extras` | string[] | Quick-preference ids (max 10) |
+| `id`, `dept`, `uid` | string | Document id, department, who placed it |
+| `userName` | string | Their display name |
+| `guestName` | string | Empty, or the guest's name |
+| `date`, `session` | string | Local `YYYY-MM-DD`; `morning` or `evening` |
+| `items` | list (1–20) | `{ kind: drink \| snack, id, qty (1–10), sugar, extras[], snap }`. `snap` keeps names/icons so old orders read correctly after menu changes. |
 | `note` | string | Max 120 characters |
-| `guestOf`, `guestName` | string | Set for guest orders |
 | `status` | string | `pending` or `served` |
 | `servedAt`, `createdAt`, `updatedAt` | number | Epoch milliseconds |
-| `snap` | map | Snapshot of item names/icons at order time, so old orders still read correctly after the kitchen renames or deletes a menu item |
 
-**`sessions/{date}_{session}`** stores the tea-ready signal: `{ date, session, readyAt, readyCount }`.
-
-**`config/menu`** is a single document with the whole menu: `{ version, drinks[], sugars[], extras[], snacks[], updatedAt }`. Each item has `{ id, en, si, ta, active }`, plus `icon`/`tone` for drinks, `icon` for snacks and `level` (0–3) for sugars. If it doesn't exist yet, the built-in default menu is used.
-
-### localStorage keys
-
-| Key | Purpose |
-| --- | --- |
-| `officemate.orders.v1` | Orders (the store in local mode, a cache in Firebase mode). Older v1/v2 orders are migrated automatically. |
-| `officemate.names.v1` | Recent names on this device (max 12) |
-| `officemate.lang.v1` | Display language: `en`, `si`, `ta` or `all` |
-| `officemate.menu.v1` | Menu (store in local mode, cache in Firebase mode) |
-| `officemate.meta.v1` | Tea-ready flags in local mode |
-| `officemate.readySeen.v1` | Last tea-ready banner dismissed on this device |
+**Usernames** are Firebase Authentication Email/Password accounts with the address `username@<project-id>.firebaseapp.com`. Nothing is ever emailed; it is just how Firebase stores a username + password.
 
 ### How `firestore.rules` protects the data
 
-- **Signed-in only.** Every device signs in with Firebase *Anonymous Auth*, so random HTTP clients without a Firebase session can't read or write.
-- **Shape validation.** Orders must have exactly the expected fields and types, valid ids, a known session, a `YYYY-MM-DD` date, max 10 extras and a note of at most 120 characters.
-- **One order per person.** The document id *must* equal `{date}_{session}_{nameKey}`, so a second order for the same person can only overwrite the first.
-- **New orders start pending.** You can't create an order that is already `served`.
-- **Served orders are locked.** Updates are allowed only while `status == 'pending'`, **or** when the change touches nothing but `status` and `servedAt` (the kitchen's Mark Served / Undo). A customer's save always writes a new `updatedAt`, so it can never pass as an Undo.
-- **Menu.** `config/menu` must have the expected keys and list sizes (≤ 50 items each) and can't be deleted. No other `config` documents are allowed.
+- **Profiles drive everything.** Each request reads the caller's `users/{uid}`; a missing or disabled profile can do nothing.
+- **Setup can happen once.** `config/setup` and the first admin profile are written together and only while no admin exists.
+- **No self-promotion.** Self sign-up can only create a `staff` profile, for one open department, with the username the account actually signs in with. Only the admin creates tea makers; roles and usernames never change; the admin can't disable or delete themselves.
+- **Department isolation.** Staff read their own orders only; tea makers read and manage only their assigned departments; menus and tea-ready flags are visible to department members.
+- **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status` and `servedAt` (Mark Served / Undo) or delete.
+- **Everything else is closed**, including the TeaMate v3 collections (`orders`, `config/menu`, `kitchenDevices`).
 
-> **Security note.** Everyone signs in anonymously, so the rules can't tell staff from the kitchen. They stop malformed data and tampering with served orders, but anyone with the app link can still delete orders or edit the menu. That's fine for a trusted office network. For stricter control, add real sign-in for kitchen staff and check it in the rules.
+> **Limits worth knowing.** The rules can't look inside the `items` list, so a hand-crafted request could store an odd item name in your own order (it can't touch anyone else's data). Removing an account deletes its TeaMate profile; the Firebase login stays in *Authentication → Users* until you delete it there (deleting other users needs the Admin SDK). Password resets also happen there.
 
 ---
 
@@ -192,31 +181,38 @@ To move to Supabase or another backend, re-implement the exported functions in `
 Requires **Node.js 20.19+ or 22.12+** (what Vite 8 needs).
 
 ```bash
-git clone https://github.com/<your-username>/OfficeMate.git
-cd OfficeMate
+git clone https://github.com/PulasthiTharaka/TeaMate-Office-Tea-Counting-System.git
+cd TeaMate-Office-Tea-Counting-System
 npm install
 ```
 
-### 2. Run in Local Mode (no setup needed)
+### 2. Try it in Local Mode (no setup)
 
-```bash
-npm run dev       # http://localhost:5173 (this computer only)
-npm run dev:lan   # also reachable from phones on the office Wi-Fi, e.g. http://192.168.1.20:5173
+Create `.env.local` with just the admin you want:
+
+```ini
+VITE_ADMIN_USERNAME=admin
+VITE_ADMIN_PASSWORD=admin123
 ```
 
-Without a `.env`, the app runs in **local mode**: everything works, but orders are stored only in that browser. Open `http://localhost:5173/#kitchen` for the kitchen board.
+```bash
+npm run dev       # http://localhost:5173
+```
 
-### 3. Connect Firebase Firestore (shared, real-time)
+With no Firebase values, TeaMate runs in **local mode**: everything is stored in this browser, and the admin above is created automatically. Sign in as `admin`, create a department and a tea maker, then open the department's invite link to sign up as staff. (Without `VITE_ADMIN_PASSWORD` you get the setup screen instead.)
+
+> Local mode is for demos: data stays in one browser, and the browser tabs share one signed-in account.
+
+### 3. Connect Firebase (shared, real-time)
 
 1. **Create a project** at <https://console.firebase.google.com>. The free *Spark* plan is plenty.
-2. **Create the database.** Go to *Build → Firestore Database → Create database*, choose a nearby location (e.g. `asia-south1`, Mumbai) and start in **production mode**.
-3. **Enable Anonymous sign-in.** Go to *Build → Authentication → Get started → Sign-in method → Anonymous → Enable*.
-4. **Register a web app.** Go to *Project settings → General → Your apps → Web (`</>`)*, then copy the `firebaseConfig` values.
+2. **Create the database.** *Build → Firestore Database → Create database*, pick a nearby location (e.g. `asia-south1`), start in **production mode**.
+3. **Enable Email/Password sign-in.** *Build → Authentication → Sign-in method → Email/Password → Enable.* (TeaMate v4 no longer uses Anonymous sign-in; you can switch it off.)
+4. **Register a web app.** *Project settings → General → Your apps → Web (`</>`)*, then copy the `firebaseConfig` values.
 5. **Configure `.env`:**
    ```bash
    cp .env.example .env
    ```
-   Then fill in the values from step 4:
    ```ini
    VITE_FIREBASE_API_KEY=...
    VITE_FIREBASE_AUTH_DOMAIN=your-project-id.firebaseapp.com
@@ -224,50 +220,44 @@ Without a `.env`, the app runs in **local mode**: everything works, but orders a
    VITE_FIREBASE_STORAGE_BUCKET=your-project-id.firebasestorage.app
    VITE_FIREBASE_MESSAGING_SENDER_ID=...
    VITE_FIREBASE_APP_ID=...
+   VITE_ADMIN_USERNAME=admin
    ```
-   `.env` is git-ignored. Firebase web config values identify your project rather than grant access (the rules do that), but keep them out of the repo anyway.
-6. **Publish the security rules**, either by pasting `firestore.rules` into *Firestore → Rules → Publish*, or with the CLI:
+   `.env` is git-ignored. **Do not put `VITE_ADMIN_PASSWORD` here**: every `VITE_*` value is compiled into the public JavaScript, so anyone could read it.
+6. **Publish the security rules:**
    ```bash
-   npx firebase-tools login
-   npx firebase-tools deploy --only firestore:rules --project your-project-id
+   firebase login          # Windows PowerShell: firebase.cmd login
+   npm run deploy:rules
    ```
-7. Restart `npm run dev`. The header pill turns green (**Live**), and orders now sync across every device.
+   (Firebase CLI: `npm install -g firebase-tools`. If PowerShell says *running scripts is disabled*, use `firebase.cmd`; the npm scripts already work.)
+7. **Create the Super Admin.** Run `npm run dev` (or open the deployed site) right away. The first visit shows **Set up TeaMate**; choose the admin's username, name and password. This screen disappears for good once an admin exists, so do it before sharing the link.
+8. As admin: **Departments → Add department**, then **Tea Makers → Add Tea Maker** (assign departments), then print each department's **QR code** for its pantry.
 
-### 4. Deploy for 24/7 office access
+If the header shows **Sync error**, hover it (or read the red banner) for the fix: usually Email/Password isn't enabled, the database doesn't exist, the rules aren't published, or the network blocks `firestore.googleapis.com` (some corporate proxies do).
 
-Build once, then host the static `dist/` folder anywhere.
-
-```bash
-npm run build      # outputs dist/
-npm run preview    # optional: test the production build locally
-```
-
-**Option A: Firebase Hosting** (same project as your database)
+### 4. Deploy (Firebase Hosting)
 
 ```bash
-npx firebase-tools deploy --only hosting,firestore:rules --project your-project-id
+npm run deploy     # build + deploy Hosting and firestore.rules to the project in .firebaserc
 ```
 
-Your app is then live at `https://your-project-id.web.app`. `firebase.json` already points Hosting at `dist/`.
+`firebase.json` serves `dist/` as a single-page app (every path falls back to `index.html`; hashed assets are cached for a year, `index.html` is always revalidated). The build bakes in your local `.env`, so deploy from a machine that has it. Rules only: `npm run deploy:rules`.
 
-**Option B: Vercel**
+On **Vercel** instead: import the repo, add the `VITE_FIREBASE_*` and `VITE_ADMIN_USERNAME` variables, and add the Vercel domain under *Authentication → Settings → Authorized domains*.
 
-1. Push the repo to GitHub, then *Add New → Project* in Vercel and import it. Vercel detects Vite automatically (build `npm run build`, output `dist`).
-2. Under *Settings → Environment Variables*, add the six `VITE_FIREBASE_*` values from your `.env`, then redeploy.
-3. In Firebase, add your Vercel domain under *Authentication → Settings → Authorized domains*.
+### Upgrading from TeaMate v3
 
-After deploying, open **Share** in the app header, print the QR code and stick it in the pantry.
+v4 stores data per department, so v3's top-level `orders`, `config/menu`, `config/security` and `kitchenDevices` are no longer used (and the new rules close them). After setup, create your departments; you can delete the old collections in the Firebase Console. In local mode, the first department you create inherits v3's menu from that browser.
 
 ---
 
 ## Testing
 
 ```bash
-npm test            # 16 logic tests: name matching, order ids, batch maths, menu fallbacks, Sri Lanka time
-npm run test:rules  # 7 security-rules tests in the Firestore emulator (needs Java 21+)
+npm test            # 16 logic tests: tray merging & quantities, batch sums, reorder, history, stats, users, Sri Lanka time
+npm run test:rules  # 10 security-rules tests (Auth + Firestore emulators, needs Java 21+)
 ```
 
-`test:rules` runs against the local emulator with the demo project `demo-teamate` and never touches a real Firebase project. On some Windows machines Java can't start the emulator (*"Unable to establish loopback connection"*). If that happens, point Java at a short temporary folder first:
+`test:rules` uses the demo project `demo-teamate` and never touches a real Firebase project. If Java can't start the emulator on Windows (*"Unable to establish loopback connection"*), point it at a short folder first:
 
 ```powershell
 $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$PWD\.jt"; mkdir .jt -Force; npm run test:rules
@@ -277,19 +267,20 @@ $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=$PWD\.jt"; mkdir .jt -Forc
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Dev server on `localhost:5173` |
-| `npm run dev:lan` | Dev server reachable from your LAN |
+| `npm run dev` / `dev:lan` | Dev server on `localhost:5173` / reachable from your LAN |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` / `preview:lan` | Serve the production build |
 | `npm test` | Logic tests |
-| `npm run test:rules` | Firestore security-rules tests (emulator) |
+| `npm run test:rules` | Security-rules tests (emulators) |
+| `npm run deploy` | Build, then deploy Hosting + `firestore.rules` |
+| `npm run deploy:rules` | Publish `firestore.rules` only |
 
 ## Translations
 
-All UI strings live in `src/lib/constants.js` (and default menu names in `src/lib/menu.js`) as `{ en, si, ta }` objects. Strings that would benefit from a native speaker's review are marked `// TODO(si)` or `// TODO(ta)`. Pull requests welcome.
+UI strings live in `src/lib/constants.js` (default menu names in `src/lib/menu.js`) as `{ en, si, ta }` objects. The v4 strings and others marked `// TODO(si)` / `// TODO(ta)` would benefit from a native speaker's review. Pull requests welcome.
 
 ## Roadmap ideas
 
-- Kitchen sign-in (separate staff and kitchen roles in the rules)
-- Daily and monthly consumption reports
+- Password reset and account deletion through a Cloud Function (Admin SDK)
+- Monthly consumption exports (CSV)
 - More OfficeMate modules: lunch orders, meeting-room booking, visitor log

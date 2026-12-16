@@ -3,15 +3,29 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp, deleteApp } from "firebase/app";
-import { getAuth, connectAuthEmulator, signInAnonymously } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, updateDoc, deleteDoc, getDoc } from "firebase/firestore";
-import { buildOrder } from "../src/lib/orders.js";
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from "firebase/auth";
+import {
+  getFirestore,
+  connectFirestoreEmulator,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  writeBatch,
+} from "firebase/firestore";
+import { buildOrder, makeDrinkItem, makeSnackItem, orderDoc } from "../src/lib/orders.js";
 import { cloneDefaultMenu } from "../src/lib/menu.js";
 
 const PROJECT = "demo-teamate"; // "demo-" projects never reach real Firebase
-const DATE = "2026-12-13";
-const menu = cloneDefaultMenu();
+const DATE = "2026-12-16";
+const menu = { ...cloneDefaultMenu(), updatedAt: 1 };
 const apps = [];
+const now = Date.now();
 
 function client(name) {
   const app = initializeApp({ projectId: PROJECT, apiKey: "demo-key", appId: "demo" }, name);
@@ -20,7 +34,14 @@ function client(name) {
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
   const auth = getAuth(app);
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  return { db, auth };
+  return { db, auth, name };
+}
+
+async function account(username) {
+  const c = client(username);
+  await createUserWithEmailAndPassword(c.auth, `${username}@${PROJECT}.firebaseapp.com`, "secret123");
+  c.uid = c.auth.currentUser.uid;
+  return c;
 }
 
 const ok = (p) => assert.doesNotReject(p);
@@ -28,103 +49,209 @@ const denied = async (p) => {
   await assert.rejects(p, (err) => err?.code === "permission-denied", "expected permission-denied");
 };
 
-const newOrder = (name, over = {}, existing) =>
-  buildOrder({
-    date: DATE,
-    session: "morning",
-    hostName: name,
-    isGuest: false,
-    guestName: "",
-    fields: { drink: "milkTea", sugar: "normal", extras: [], note: "", snack: "none", ...over },
-    existing,
-    menu,
-  });
+const profile = (c, role, departmentIds = [], over = {}) => ({
+  uid: c.uid,
+  username: c.name,
+  displayName: c.name.replace(/^./, (x) => x.toUpperCase()),
+  role,
+  departmentIds,
+  active: true,
+  createdAt: now,
+  updatedAt: now,
+  ...over,
+});
+const dept = (id, en, active = true) => ({ id, name: { en, si: "", ta: "" }, active, createdAt: now, updatedAt: now });
 
-let user;
-let anon;
+const orderFor = (c, deptId, over = {}, existing = null) => {
+  const items = [
+    makeDrinkItem(menu, { drink: "milkTea", sugar: "less", qty: 2 }),
+    makeSnackItem(menu, { snack: "wade", qty: 3 }),
+  ];
+  const o = buildOrder({ dept: deptId, user: { uid: c.uid, displayName: c.name }, date: DATE, session: "morning", items, existing });
+  return { ...orderDoc(o), ...over };
+};
+const orderRef = (c, o) => doc(c.db, "departments", o.dept, "orders", o.id);
+const served = { status: "served", servedAt: 1 };
+
+let anon, admin, intruder, kasun, nimal, sales, tm, tmSales;
 
 before(async () => {
-  user = client("user");
-  await signInAnonymously(user.auth);
   anon = client("anon"); // never signs in
+  admin = await account("admin");
+  intruder = await account("intruder");
+  kasun = await account("kasun"); // staff, IT
+  nimal = await account("nimal"); // staff, IT
+  sales = await account("sunil"); // staff, Sales
+  tm = await account("tm.it"); // tea maker, IT + HR
+  tmSales = await account("tm.sales"); // tea maker, Sales
 });
 
 after(async () => {
   await Promise.all(apps.map((a) => deleteApp(a)));
 });
 
-test("signed-out clients can neither read nor write", async () => {
-  const o = newOrder("Anon");
-  await denied(setDoc(doc(anon.db, "orders", o.id), o));
-  await denied(getDoc(doc(anon.db, "orders", o.id)));
-  await denied(getDoc(doc(anon.db, "config", "menu")));
+test("first-run setup: the first admin claims config/setup once; nobody else can", async () => {
+  assert.equal((await getDoc(doc(anon.db, "config", "setup"))).exists(), false); // readable before sign-in
+
+  // Not an admin profile + setup in one batch: refused.
+  await denied(setDoc(doc(intruder.db, "config", "setup"), { adminUid: intruder.uid, createdAt: now }));
+
+  const b = writeBatch(admin.db);
+  b.set(doc(admin.db, "users", admin.uid), profile(admin, "admin"));
+  b.set(doc(admin.db, "config", "setup"), { adminUid: admin.uid, createdAt: now });
+  await ok(b.commit());
+
+  // Too late for a second admin.
+  const b2 = writeBatch(intruder.db);
+  b2.set(doc(intruder.db, "users", intruder.uid), profile(intruder, "admin"));
+  b2.set(doc(intruder.db, "config", "setup"), { adminUid: intruder.uid, createdAt: now });
+  await denied(b2.commit());
+  await denied(setDoc(doc(intruder.db, "users", intruder.uid), profile(intruder, "admin")));
+  await denied(deleteDoc(doc(admin.db, "config", "setup")));
 });
 
-test("valid pending order can be created and read", async () => {
-  const o = newOrder("Pulasthi");
-  await ok(setDoc(doc(user.db, "orders", o.id), o));
-  const snap = await getDoc(doc(user.db, "orders", o.id));
-  assert.equal(snap.data().status, "pending");
+test("departments: anyone can read, only the admin manages them", async () => {
+  await denied(setDoc(doc(intruder.db, "departments", "it-dept"), dept("it-dept", "IT")));
+  for (const [id, en, active] of [["it-dept", "IT Department", true], ["hr", "HR & Finance", true], ["sales", "Sales", true], ["closed", "Old Office", false]]) {
+    await ok(setDoc(doc(admin.db, "departments", id), dept(id, en, active)));
+    await ok(setDoc(doc(admin.db, "departments", id, "menu", "current"), menu));
+  }
+  await denied(setDoc(doc(admin.db, "departments", "Bad Code"), dept("Bad Code", "x")));
+  await denied(setDoc(doc(admin.db, "departments", "x1"), { ...dept("x1", "X"), evil: true }));
+  assert.equal((await getDocs(collection(anon.db, "departments"))).size, 4); // the sign-up form needs this
 });
 
-test("malformed orders are refused", async () => {
-  const o = newOrder("Nimal");
-  await denied(setDoc(doc(user.db, "orders", o.id), { ...o, status: "served" })); // cannot create served
-  await denied(setDoc(doc(user.db, "orders", "2026-12-13_morning_someone-else"), o)); // id must match name
-  await denied(setDoc(doc(user.db, "orders", o.id), { ...o, drink: "bad id!" }));
-  await denied(setDoc(doc(user.db, "orders", o.id), { ...o, session: "evening" }));
-  await denied(setDoc(doc(user.db, "orders", o.id), { ...o, hacked: true })); // unknown field
-  await denied(setDoc(doc(user.db, "orders", o.id), { ...o, note: "x".repeat(121) }));
+test("staff sign-up: own profile, role staff, one open department, own username", async () => {
+  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "teamaker", ["it-dept"]))); // no self-promotion
+  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["closed"]))); // closed department
+  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept", "hr"]))); // one department
+  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept"], { username: "admin" }))); // username must match login
+  await denied(setDoc(doc(kasun.db, "users", nimal.uid), profile(nimal, "staff", ["it-dept"]))); // someone else's profile
+
+  await ok(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept"])));
+  await ok(setDoc(doc(nimal.db, "users", nimal.uid), profile(nimal, "staff", ["it-dept"])));
+  await ok(setDoc(doc(sales.db, "users", sales.uid), profile(sales, "staff", ["sales"])));
+
+  // Profiles are private: own or admin only.
+  await ok(getDoc(doc(kasun.db, "users", kasun.uid)));
+  await denied(getDoc(doc(kasun.db, "users", nimal.uid)));
+  await denied(getDocs(collection(kasun.db, "users")));
+  await ok(getDocs(collection(admin.db, "users")));
 });
 
-test("pending order can be replaced; served order is locked; kitchen undo unlocks", async () => {
-  const first = newOrder("Kamal");
-  const ref = doc(user.db, "orders", first.id);
-  await ok(setDoc(ref, first));
+test("accounts: the admin creates tea makers; nobody escalates their own role", async () => {
+  await denied(setDoc(doc(kasun.db, "users", tm.uid), profile(tm, "teamaker", ["it-dept"])));
+  await ok(setDoc(doc(admin.db, "users", tm.uid), profile(tm, "teamaker", ["it-dept", "hr"])));
+  await ok(setDoc(doc(admin.db, "users", tmSales.uid), profile(tmSales, "teamaker", ["sales"])));
 
-  // Replace while pending.
-  const second = newOrder("kamal", { drink: "coffee", sugar: "less", snack: "wade" }, first);
-  await ok(setDoc(ref, second));
+  await denied(updateDoc(doc(kasun.db, "users", kasun.uid), { role: "admin" }));
+  await denied(updateDoc(doc(kasun.db, "users", kasun.uid), { departmentIds: ["it-dept", "sales"] }));
+  await ok(updateDoc(doc(kasun.db, "users", kasun.uid), { displayName: "Kasun Perera", updatedAt: now }));
 
-  // Kitchen marks served (status + servedAt only, as orderService.setServed does).
-  await ok(updateDoc(ref, { status: "served", servedAt: Date.now() }));
-
-  // Customer overwrite with a different drink: refused.
-  const third = newOrder("Kamal", { drink: "plainTea" }, second);
-  await denied(setDoc(ref, third));
-
-  // Customer resubmits the *same* order (would silently "unserve" it): refused.
-  const same = newOrder("Kamal", { drink: "coffee", sugar: "less", snack: "wade" }, second);
-  await denied(setDoc(ref, same));
-
-  // Sneaking a content change through updateDoc while served: refused.
-  await denied(updateDoc(ref, { drink: "plainTea" }));
-  await denied(updateDoc(ref, { status: "pending", servedAt: null, updatedAt: Date.now() }));
-
-  // Kitchen undo: allowed, and the customer can edit again afterwards.
-  await ok(updateDoc(ref, { status: "pending", servedAt: null }));
-  await ok(setDoc(ref, third));
-  assert.equal((await getDoc(ref)).data().drink, "plainTea");
+  await denied(updateDoc(doc(admin.db, "users", tm.uid), { role: "admin" })); // roles never change
+  await denied(updateDoc(doc(admin.db, "users", admin.uid), { active: false })); // can't lock yourself out
+  await denied(deleteDoc(doc(admin.db, "users", admin.uid)));
 });
 
-test("delete is allowed for signed-in clients (kitchen delete / reset)", async () => {
-  const o = newOrder("ToDelete");
-  await ok(setDoc(doc(user.db, "orders", o.id), o));
-  await ok(deleteDoc(doc(user.db, "orders", o.id)));
+test("menus: department members read; tea makers of that department (and the admin) edit", async () => {
+  await ok(getDoc(doc(kasun.db, "departments", "it-dept", "menu", "current")));
+  await denied(getDoc(doc(kasun.db, "departments", "sales", "menu", "current"))); // other department
+  await denied(setDoc(doc(kasun.db, "departments", "it-dept", "menu", "current"), menu)); // staff
+  await denied(setDoc(doc(tmSales.db, "departments", "it-dept", "menu", "current"), menu)); // other tea maker
+  await ok(setDoc(doc(tm.db, "departments", "it-dept", "menu", "current"), menu));
+  await ok(setDoc(doc(tm.db, "departments", "hr", "menu", "current"), menu)); // second assigned department
+  await denied(setDoc(doc(tm.db, "departments", "it-dept", "menu", "current"), { ...menu, evil: 1 }));
+  await denied(deleteDoc(doc(tm.db, "departments", "it-dept", "menu", "current")));
 });
 
-test("tea-ready session flag", async () => {
-  await ok(setDoc(doc(user.db, "sessions", `${DATE}_morning`), { date: DATE, session: "morning", readyAt: Date.now(), readyCount: 1 }));
-  await denied(setDoc(doc(user.db, "sessions", `${DATE}_afternoon`), { date: DATE, session: "morning", readyAt: Date.now() }));
-  await denied(setDoc(doc(user.db, "sessions", `${DATE}_morning`), { date: DATE, session: "morning", readyAt: "now" }));
-  await ok(deleteDoc(doc(user.db, "sessions", `${DATE}_morning`)));
+test("orders: staff create multi-item orders only for themselves, in their own department", async () => {
+  const o = orderFor(kasun, "it-dept");
+  assert.equal(o.items.length, 2);
+  await ok(setDoc(orderRef(kasun, o), o));
+  const guest = orderFor(kasun, "it-dept", { guestName: "Mr. Silva" });
+  await ok(setDoc(orderRef(kasun, guest), guest));
+
+  const elsewhere = orderFor(kasun, "sales");
+  await denied(setDoc(orderRef(kasun, elsewhere), elsewhere)); // not their department
+  const forNimal = orderFor(nimal, "it-dept");
+  await denied(setDoc(orderRef(kasun, forNimal), forNimal)); // someone else's name
+  const pre = orderFor(kasun, "it-dept", served);
+  await denied(setDoc(orderRef(kasun, pre), pre)); // can't create served
+  const bad = orderFor(kasun, "it-dept");
+  await denied(setDoc(doc(kasun.db, "departments", "it-dept", "orders", "nope"), { ...bad, id: "nope" })); // id format
+  await denied(setDoc(orderRef(kasun, bad), { ...bad, items: [] }));
+  await denied(setDoc(orderRef(kasun, bad), { ...bad, session: "night" }));
+  await denied(setDoc(orderRef(kasun, bad), { ...bad, hacked: true }));
+  await denied(setDoc(orderRef(anon, bad), bad));
 });
 
-test("menu config: shared read/write, shape checked, cannot be deleted", async () => {
-  await ok(setDoc(doc(user.db, "config", "menu"), { ...menu, updatedAt: Date.now() }));
-  assert.equal((await getDoc(doc(user.db, "config", "menu"))).data().drinks.length, 4);
-  await denied(setDoc(doc(user.db, "config", "menu"), { ...menu, evil: 1 }));
-  await denied(setDoc(doc(user.db, "config", "menu"), { ...menu, drinks: "milk" }));
-  await denied(setDoc(doc(user.db, "config", "other"), { ...menu }));
-  await denied(deleteDoc(doc(user.db, "config", "menu")));
+test("orders: edit while pending, tea maker serves, then locked for the employee", async () => {
+  const first = orderFor(nimal, "it-dept");
+  await ok(setDoc(orderRef(nimal, first), first));
+  await ok(setDoc(orderRef(nimal, first), { ...first, note: "less milk please", updatedAt: now + 1 }));
+  await denied(setDoc(orderRef(nimal, first), { ...first, session: "evening", updatedAt: now + 2 })); // can't move sessions
+  await denied(updateDoc(orderRef(nimal, first), served)); // staff can't serve
+
+  await denied(updateDoc(orderRef(tmSales, first), served)); // another department's tea maker
+  await ok(updateDoc(orderRef(tm, first), served));
+  await denied(updateDoc(orderRef(tm, first), { note: "changed" })); // tea maker only toggles status
+
+  await denied(setDoc(orderRef(nimal, first), { ...first, updatedAt: now + 3 })); // locked
+  await denied(updateDoc(orderRef(nimal, first), { status: "pending", servedAt: null }));
+  await denied(deleteDoc(orderRef(nimal, first)));
+
+  // A new order in the same session is still allowed.
+  const second = orderFor(nimal, "it-dept");
+  await ok(setDoc(orderRef(nimal, second), second));
+  await ok(deleteDoc(orderRef(nimal, second))); // cancel while pending
+
+  await ok(updateDoc(orderRef(tm, first), { status: "pending", servedAt: null })); // Undo
+  await ok(setDoc(orderRef(nimal, first), { ...first, note: "editable again", updatedAt: now + 4 }));
+});
+
+test("reading orders: staff see only their own; tea makers see their departments", async () => {
+  const col = (c, d) => collection(c.db, "departments", d, "orders");
+  assert.ok((await getDocs(query(col(kasun, "it-dept"), where("uid", "==", kasun.uid)))).size >= 2);
+  await denied(getDocs(query(col(kasun, "it-dept"), where("date", "==", DATE)))); // everyone's orders
+  await denied(getDocs(query(col(kasun, "it-dept"), where("uid", "==", nimal.uid))));
+
+  const board = query(col(tm, "it-dept"), where("date", "==", DATE), where("session", "==", "morning"));
+  assert.ok((await getDocs(board)).size >= 3);
+  await denied(getDocs(query(col(tmSales, "it-dept"), where("date", "==", DATE))));
+  await ok(getDocs(query(col(admin, "it-dept"), where("date", ">=", "2026-01-01")))); // admin statistics
+});
+
+test("tea-ready flag and reset are tea-maker only; members see the flag", async () => {
+  const id = `${DATE}_morning`;
+  const flag = { date: DATE, session: "morning", readyAt: now, readyCount: 1 };
+  const ref = (c) => doc(c.db, "departments", "it-dept", "sessions", id);
+  await denied(setDoc(ref(kasun), flag));
+  await denied(setDoc(ref(tmSales), flag));
+  await ok(setDoc(ref(tm), flag));
+  await ok(getDoc(ref(kasun)));
+  await denied(getDoc(doc(sales.db, "departments", "it-dept", "sessions", id)));
+  await denied(setDoc(doc(tm.db, "departments", "it-dept", "sessions", `${DATE}_afternoon`), { ...flag, session: "afternoon" }));
+
+  // Reset: delete the session's orders + flag in one batch.
+  const orders = await getDocs(query(collection(tm.db, "departments", "it-dept", "orders"), where("date", "==", DATE), where("session", "==", "morning")));
+  const batchFor = (c) => {
+    const b = writeBatch(c.db);
+    orders.docs.forEach((d) => b.delete(doc(c.db, "departments", "it-dept", "orders", d.id)));
+    b.delete(ref(c));
+    return b.commit();
+  };
+  await denied(batchFor(kasun));
+  await ok(batchFor(tm));
+});
+
+test("a disabled account can't do anything; admin deletes a department", async () => {
+  await ok(updateDoc(doc(admin.db, "users", sales.uid), { active: false, updatedAt: now }));
+  const o = orderFor(sales, "sales");
+  await denied(setDoc(orderRef(sales, o), o));
+  await denied(getDoc(doc(sales.db, "departments", "sales", "menu", "current")));
+
+  await denied(deleteDoc(doc(tmSales.db, "departments", "sales")));
+  await ok(deleteDoc(doc(admin.db, "departments", "sales", "menu", "current")));
+  await ok(deleteDoc(doc(admin.db, "departments", "sales")));
+  await ok(deleteDoc(doc(admin.db, "users", sales.uid)));
 });

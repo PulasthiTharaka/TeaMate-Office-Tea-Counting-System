@@ -12,7 +12,7 @@ dist-ssr/
 
 # Firebase CLI and emulator files
 .firebase/
-.firebaserc
+# .firebaserc is committed: it only names the project id
 *-debug.log
 firebase-debug.*.log
 .jt/

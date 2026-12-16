@@ -11,9 +11,14 @@ function defaultUrl() {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
-export default function ShareModal({ open, onClose }) {
+/** QR code + copyable link. `link` defaults to the app itself; departments pass their ?dept= invite link. */
+export default function ShareModal({ open, onClose, link, dept }) {
   const titleId = useId();
-  const [url, setUrl] = useState(defaultUrl);
+  const [url, setUrl] = useState(link ?? defaultUrl());
+
+  useEffect(() => {
+    if (open) setUrl(link ?? defaultUrl());
+  }, [open, link]);
   const [svg, setSvg] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -60,6 +65,11 @@ export default function ShareModal({ open, onClose }) {
       <h2 id={titleId} className="pr-8 text-xl font-black text-stone-900">
         <Bi t={T.shareTitle} />
       </h2>
+      {dept && (
+        <p className="mt-2 inline-flex max-w-full items-center rounded-full bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900 ring-1 ring-amber-200">
+          <Bi t={dept.name} inline />
+        </p>
+      )}
       <p className="mt-1 text-sm text-stone-500">
         <Bi t={T.shareBody} inline />
       </p>

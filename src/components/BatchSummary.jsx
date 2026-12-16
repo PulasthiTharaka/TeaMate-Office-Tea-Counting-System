@@ -4,10 +4,10 @@ import { T, TONES } from "../lib/constants.js";
 import { iconFor } from "../lib/menu.js";
 import { sub, tr, useLang } from "../lib/i18n.js";
 
-/** "Make 5× Milk Tea (Normal)" style batches plus drink and snack totals, pending orders only. */
+/** "Make 14× Milk Tea (Normal)" style batches (summed quantities) plus drink and snack totals, pending orders only. */
 export default function BatchSummary({ summary }) {
   const lang = useLang();
-  const { batches, drinkTotals, snackTotals, pendingCount } = summary;
+  const { batches, drinkTotals, snackTotals, pendingCount, pendingCups } = summary;
 
   return (
     <section className="overflow-hidden rounded-3xl border border-stone-200/80 bg-white shadow-sm shadow-stone-900/5">
@@ -16,7 +16,10 @@ export default function BatchSummary({ summary }) {
         <h2 className="min-w-0 flex-1 text-lg font-black">
           <Bi t={T.batchSummary} subClassName="opacity-80" />
         </h2>
-        <span className="text-4xl font-black tabular-nums">{pendingCount}</span>
+        <span className="flex flex-col items-end leading-none">
+          <span className="text-4xl font-black tabular-nums">{pendingCups}</span>
+          <span className="text-[11px] font-extrabold">{tr(T.statCups, lang)}</span>
+        </span>
       </div>
 
       {pendingCount === 0 ? (
