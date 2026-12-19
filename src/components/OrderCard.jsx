@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, CheckCheck, Trash2, Undo2, Clock } from "lucide-react";
 import Bi from "./Bi.jsx";
-import { GuestPill, OrderItems, StatusPill } from "./OrderItems.jsx";
+import { GuestPill, OrderItems, StatusPill, OrderTimeline } from "./OrderItems.jsx";
 import { cx } from "./ui.jsx";
 import { T } from "../lib/constants.js";
 import { byGroupOrder, isReceived, isServed, itemCount } from "../lib/orders.js";
@@ -40,6 +40,7 @@ function GroupSection({ order, onToggleServed, onDelete }) {
     >
       {served && <StatusPill order={order} kitchen />}
       <OrderItems order={order} size="lg" headed />
+      <OrderTimeline order={order} />
       <div className="grid grid-cols-[1fr_auto] gap-2 pt-1">
         <button
           type="button"

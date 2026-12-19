@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { History, RotateCcw, CalendarDays, CircleCheck, Pencil, X, Lock } from "lucide-react";
 import Bi from "./Bi.jsx";
-import { OrderItems, OrderOwner, StatusPill } from "./OrderItems.jsx";
+import { OrderItems, OrderOwner, OrderTimeline, StatusPill } from "./OrderItems.jsx";
 import { Button, Card, EmptyState, Loading, cx } from "./ui.jsx";
 import { SESSIONS, T } from "../lib/constants.js";
 import { groupHistory, isReceived, isServed, itemCount } from "../lib/orders.js";
 import { LOCALES, tr, useLang, plural } from "../lib/i18n.js";
-import { formatClock, localDateKey } from "../lib/time.js";
+import { localDateKey } from "../lib/time.js";
 
 const PAGE_DAYS = 10;
 
@@ -90,10 +90,10 @@ export default function HistoryList({
                           </p>
                         )}
                         <OrderItems order={o} mine={!showOwner} headed={withGuests} />
+                        <OrderTimeline order={o} />
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                         <StatusPill order={o} kitchen={showOwner} />
-                        {!isReceived(o) && <span className="text-xs font-semibold text-stone-400">{formatClock(o.servedAt || o.updatedAt, LOCALES[lang])}</span>}
                         {onEdit && pending && (
                           <div className="flex gap-1.5">
                             {canEdit(o) && (

@@ -1,4 +1,4 @@
-import { Lock, Hourglass, BellRing, StickyNote, UserPlus, User, CircleCheck } from "lucide-react";
+import { Lock, Hourglass, BellRing, StickyNote, UserPlus, User, CircleCheck, Clock, Check, CheckCheck, Timer } from "lucide-react";
 import Bi from "./Bi.jsx";
 import { cx } from "./ui.jsx";
 import { T, TONES } from "../lib/constants.js";
@@ -6,6 +6,7 @@ import { iconFor } from "../lib/menu.js";
 import { groupItems, isReceived, isServed } from "../lib/orders.js";
 import { LOCALES, sub, tr, useLang } from "../lib/i18n.js";
 import { formatClock } from "../lib/time.js";
+import { formatElapsed, orderTimeline } from "../lib/timeline.js";
 
 /** "by Kasun" in each language (word order differs). */
 export const byName = (name) => ({ en: `by ${name}`, si: `${name} විසින්`, ta: `${name} மூலம்` });
@@ -149,5 +150,43 @@ export function StatusPill({ order, readyAt, kitchen = false }) {
       <Bi t={t} inline subClassName="hidden sm:inline" />
       {key === "received" && <span className="tabular-nums opacity-90">· {formatClock(order.receivedAt, LOCALES[lang])}</span>}
     </span>
+  );
+}
+
+/**
+ * Compact timeline strip: Ordered 10:15 AM · Served 10:21 AM (6 min) · Confirmed 10:23 AM (2 min) · Total: 8 min.
+ * Steps appear as the order progresses; Undo removes them again. Wraps on narrow screens.
+ */
+export function OrderTimeline({ order, className = "" }) {
+  const lang = useLang();
+  const locale = LOCALES[lang];
+  const t = orderTimeline(order);
+  if (!t.placedAt) return null;
+  const dur = (ms) => (ms === null ? "" : ` (${formatElapsed(ms, lang === "all" ? "en" : lang)})`);
+  const steps = [
+    { key: "ordered", icon: Clock, label: T.tlOrdered, at: t.placedAt, extra: "", cls: "text-stone-500" },
+    t.servedAt && { key: "served", icon: Check, label: T.tlServed, at: t.servedAt, extra: dur(t.serveMs), cls: "text-emerald-700" },
+    t.receivedAt && { key: "confirmed", icon: CheckCheck, label: T.tlConfirmed, at: t.receivedAt, extra: dur(t.confirmMs), cls: "text-emerald-700" },
+  ].filter(Boolean);
+  return (
+    <p
+      aria-label={T.tlLabel.en}
+      data-timeline
+      className={cx("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold tabular-nums", className)}
+    >
+      {steps.map(({ key, icon: Icon, label, at, extra, cls }) => (
+        <span key={key} data-step={key} className={cx("inline-flex items-center gap-1 whitespace-nowrap", cls)}>
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          {tr(label, lang)} {formatClock(at, locale)}
+          {extra && <span className="font-bold">{extra}</span>}
+        </span>
+      ))}
+      {t.totalMs !== null && (
+        <span data-step="total" className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-stone-100 px-2 py-0.5 font-extrabold text-stone-700">
+          <Timer className="h-3.5 w-3.5 shrink-0" />
+          {tr(T.tlTotal, lang)}: {formatElapsed(t.totalMs, lang === "all" ? "en" : lang)}
+        </span>
+      )}
+    </p>
   );
 }

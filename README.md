@@ -28,19 +28,19 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 
 ## Screenshots
 
-*Captured from TeaMate v4.4 with sample data for a Sri Lankan office (local mode).*
+*Captured from TeaMate v4.5 with sample data for a Sri Lankan office (local mode).*
 
 | Sign in / sign up (trilingual, **All** mode) | Super Admin: multi-department overview |
 | :---: | :---: |
-| <img src="docs/screenshots/auth-signin.png" alt="Sign In and Sign Up screen with the EN, Sinhala, Tamil and All language switcher" width="420"> | <img src="docs/screenshots/admin-dashboard.png" alt="Admin 7-day overview: cups, orders, snacks, people, pending and Received tiles, ranked bars per department, most popular drinks and snacks, and recent orders with search and department, status, type and date filters" width="420"> |
+| <img src="docs/screenshots/auth-signin.png" alt="Sign In and Sign Up screen with the EN, Sinhala, Tamil and All language switcher" width="420"> | <img src="docs/screenshots/admin-dashboard.png" alt="Admin 7-day overview: cups, orders, snacks, people, pending and Received tiles, ranked bars per department, most popular drinks and snacks, and recent orders with search, department, status, type and date filters and the average serve time" width="420"> |
 
 | Staff: the Order tab starts at the menu, with a one-line summary | Tea Maker: kitchen board with search & filters, per-group Mark Served / Undo |
 | :---: | :---: |
-| <img src="docs/screenshots/staff-order-screen.png" alt="Staff Order tab: a one-line summary (1 Pending, 1 Ready to Confirm, View in My History), then the drink and snack menu and a tray holding items for me and for a guest; the My History tab shows a red badge" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board: search and status and type filters with a result count, Total 8 cups, 4 Staff, 4 Guests; person cards with a Mark Served or Undo button per group, Served awaiting confirmation and Received by employee badges, and Serve All" width="420"> |
+| <img src="docs/screenshots/staff-order-screen.png" alt="Staff Order tab: a one-line summary (1 Pending, 1 Ready to Confirm, View in My History), then the drink and snack menu and a tray holding items for me and for a guest; the My History tab shows a red badge" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board: search and status and type filters with a result count, each group with its Ordered, Served and Confirmed times and durations, Total 8 cups, 4 Staff, 4 Guests; person cards with a Mark Served or Undo button per group, Served awaiting confirmation and Received by employee badges, and Serve All" width="420"> |
 
 | Super Admin: Users (employees, tea makers, requests) | Staff: My History, the home for placed orders, with search & filters |
 | :---: | :---: |
-| <img src="docs/screenshots/admin-users.png" alt="Users tab: pending Tea Maker request with Approve and Reject, search and role, department and status filters, employees and tea makers with Edit, Disable or Re-enable and Remove" width="420"> | <img src="docs/screenshots/order-history.png" alt="My History with search, status, type and date filters; today pinned first with My Order, guest Kamal awaiting Confirm Received and guest Mr. Silva pending with Edit and Cancel; earlier days grouped by date and session, each group with their own Received, awaiting confirmation or Pending badges, Confirm Received and Reorder same" width="420"> |
+| <img src="docs/screenshots/admin-users.png" alt="Users tab: pending Tea Maker request with Approve and Reject, search and role, department and status filters, employees and tea makers with Edit, Disable or Re-enable and Remove" width="420"> | <img src="docs/screenshots/order-history.png" alt="My History with search, status, type and date filters; today pinned first with My Order (Ordered, Served 6 min, Confirmed, Total 6 min), guest Kamal awaiting Confirm Received and guest Mr. Silva pending with Edit and Cancel; earlier days grouped by date and session, each group with their own Received, awaiting confirmation or Pending badges, Confirm Received and Reorder same" width="420"> |
 
 | Tea Maker: menu & items manager | Super Admin: departments & invite QR codes |
 | :---: | :---: |
@@ -80,18 +80,19 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 - **Your order and your guests', kept apart.** Switch to *Order for a Guest* (name optional, e.g. *Kamal*, *Mr. Silva*, *Client*) before adding a drink or snack; every item remembers who it is for. Send *1× Milk Tea* for you plus drinks for several guests in one go: your items show under **My Order (Kasun Perera)** with no Guest badge, and each guest gets their own block, *[Guest] Kamal (by Kasun Perera)*. Each of these groups is its own order, so it is served, confirmed, edited or cancelled on its own: your tea can be served and confirmed while Kamal's coffee is still pending (and still editable).
 - **Confirm Received, per group.** When the tea maker marks a group served (yours, or a guest's), that group gets its own **Confirm Received / මට ලැබුණා / பெற்றுக்கொண்டேன்** button in My History, and the My History tab shows a red badge while anything from today is waiting. Tap it and the group shows **Received ✓ 10:42**, on your screen and the kitchen's; the other groups keep their own status.
 - **My History: one home for every placed order.** Today's groups are pinned first (My Order, then each guest) with **Edit / Cancel** while pending, **Confirm Received** once served and **Received ✓** after. Earlier orders follow, grouped by date and session, with exact items, quantities, sugar levels, snacks, guests and status. **Reorder same** copies a past favourite into today's tray (items no longer on the menu are skipped).
+- **Order timeline.** Every group shows when it was placed, served and confirmed, and how long each step took: *Ordered 9:50 · Served 10:00 (10 min) · Confirmed 10:04 (4 min) · Total: 14 min*. Steps appear as the order moves on, and *Undo* removes them again. Orders without a time (older versions) just show what they have.
 - **Search & filters.** Search by item, guest or note; filter by status (*Pending / Served, awaiting confirmation / Received ✓*), type (*Personal / Guest*) and date (*Today / Last 7 days / Last 30 days / All time*). The bar shows *Showing 4 of 12 orders* and a **Clear filters** button.
 - **Live status and Tea is ready.** *Pending → Ready — come collect → Served · awaiting confirmation → Received ✓*, plus a banner and chime when the tea maker taps 🔔.
 
 ### Tea makers: the kitchen board
 - **Batch summary with real quantities.** Pending items are summed by drink + sugar level across every order: *"14× Milk Tea · Normal Sugar · 6× Extra Ginger"*, with drink totals, snack totals and the total cups to make, split into staff and guests (*Total: 6 cups · 1 Staff · 5 Guests*).
-- **One card per person, one button per group.** The person's own order and each guest's order are separate, badged groups, each with its own *Mark Served* / *Undo* and two-tap delete, plus **Serve All** when several groups are ready together. **Search** by employee, guest or drink and filter by status (*To serve / Served, awaiting confirmation / Received ✓*) and type (*Staff / Guest*); filters apply per group. A served group shows **Served · awaiting confirmation** until the employee confirms it, then **Received by employee ✓** with the time. *Undo* on one group puts only that group back to pending and clears its confirmation. The batch summary counts only groups still pending.
+- **One card per person, one button per group.** The person's own order and each guest's order are separate, badged groups, each with its own *Mark Served* / *Undo* and two-tap delete, plus **Serve All** when several groups are ready together. **Search** by employee, guest or drink and filter by status (*To serve / Served, awaiting confirmation / Received ✓*) and type (*Staff / Guest*); filters apply per group. A served group shows **Served · awaiting confirmation** until the employee confirms it, then **Received by employee ✓** with the time. *Undo* on one group puts only that group back to pending and clears its confirmation. The batch summary counts only groups still pending. Each group shows its timeline too (*Ordered 0:14 · Served 0:26 (11 min)*), so the kitchen sees what has waited longest.
 - **🔔 Notify Tea Ready** (banner + chime on every open device in the department) and **Reset Session**.
 - **Menu & Items per department.** Drinks, sugar levels, quick preferences and snacks: add, edit, delete, reorder, trilingual names, icons and colours, In stock / Out of stock. Each department has its own menu.
-- **Department history** for the last 30 days, with the same search and filters plus a date range, and a department switcher for tea makers who serve several departments.
+- **Department history** for the last 30 days, with the same search and filters plus a date range and the **average serve time** of the orders shown (*Avg serve: 6 min*), and a department switcher for tea makers who serve several departments.
 
 ### Admin: departments, people and statistics
-- **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the recent order log (30 days, every department) with search by employee, guest, department, tea maker or drink, and filters by department, status, type and date.
+- **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the recent order log (30 days, every department) with search by employee, guest, department, tea maker or drink, and filters by department, status, type and date, plus the **average serve time** (placed → served) of the orders shown.
 - **Departments.** Create, rename (trilingual), close for sign-up, or delete (removes its menu, orders and history). Each has a code, an invite link and a printable **QR code**.
 - **Users** (*පරිශීලකයින් / பயனர்கள்*). One list of every account, with search and filters by **role**, **department** and **status** (*Active / Disabled / Pending approval*):
   - **Add user:** create an **Employee** (one department) or a **Tea Maker** (one or more departments) with a username and password. The admin stays signed in (a second, in-memory Firebase Auth instance creates the account).
@@ -142,6 +143,7 @@ OfficeMate/
     ├── lib/
     │   ├── orders.js           # Order bundles, tray merging, batch summary, history, statistics
     │   ├── filters.js          # Search & filters for order lists (status, type, date, department, text)
+    │   ├── timeline.js         # Placed / served / confirmed times, durations, average serve time
     │   ├── users.js            # Usernames, roles, profiles, departments, invite links
     │   ├── menu.js             # Default menu, icons, menu normalisation
     │   ├── constants.js        # Sessions, limits, colours and every UI string in en/si/ta
@@ -279,7 +281,7 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 ## Testing
 
 ```bash
-npm test            # 23 logic tests: tray merging & quantities, guest items, per-group orders, search & filters, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
+npm test            # 24 logic tests: tray merging & quantities, guest items, per-group orders, search & filters, order timeline, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
 npm run test:rules  # 14 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received, per-group serve/undo
 ```
 

@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { T } from "../lib/constants.js";
 import { DEFAULT_FILTERS, filterOrders, filtersActive } from "../lib/filters.js";
-import { useLang } from "../lib/i18n.js";
+import { tr, useLang } from "../lib/i18n.js";
+import { averageServeMs, formatElapsed } from "../lib/timeline.js";
+import { Timer } from "lucide-react";
 import HistoryList from "./HistoryList.jsx";
 import { Card, FilterBar } from "./ui.jsx";
 
@@ -79,6 +81,7 @@ export function FilteredHistory({ orders, today, placeholder, departments = null
     [departments, users]
   );
   const shown = useMemo(() => (orders ? filterOrders(orders, filters, { today, ...lookups }) : null), [orders, filters, today, lookups]);
+  const avg = useMemo(() => averageServeMs(shown), [shown]);
   const selects = [
     ...(departments ? [deptSelect(filters.dept, set("dept"), departments)] : []),
     statusSelect(filters.status, set("status")),
@@ -97,6 +100,14 @@ export function FilteredHistory({ orders, today, placeholder, departments = null
           total={orders?.length ?? 0}
           active={active}
           onClear={clear}
+          extra={
+            avg !== null && (
+              <span data-testid="avg-serve" className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">
+                <Timer className="h-3.5 w-3.5" />
+                {tr(T.avgServe, lang)}: {formatElapsed(avg, lang === "all" ? "en" : lang)}
+              </span>
+            )
+          }
         />
       </Card>
       <HistoryList orders={shown} showOwner title={title} emptyBody={active ? T.noMatches : emptyBody} />

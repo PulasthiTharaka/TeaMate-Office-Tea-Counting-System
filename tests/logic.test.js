@@ -398,3 +398,51 @@ test("search & filters: status, type, date range, department and text", async ()
   assert.equal(filtersActive({ ...DEFAULT_FILTERS, q: "x" }), true);
   assert.equal(filtersActive({ q: "", status: "pending" }, { q: "", status: "pending" }), false);
 });
+
+/* ---------------- F. order timeline (v4.5) ---------------- */
+
+test("order timeline: durations, formatting, legacy and skewed timestamps, undo", async () => {
+  const { elapsedMs, formatElapsed, formatDuration, orderTimeline, averageServeMs } = await import("../src/lib/timeline.js");
+  const M = 60_000;
+  const t0 = Date.UTC(2026, 11, 20, 4, 45); // 10:15 AM in Sri Lanka
+
+  assert.equal(formatElapsed(0), "< 1 min");
+  assert.equal(formatElapsed(59_999), "< 1 min");
+  assert.equal(formatElapsed(4 * M + 30_000), "4 min");
+  assert.equal(formatElapsed(72 * M), "1 hr 12 min");
+  assert.equal(formatElapsed(120 * M), "2 hr");
+  assert.equal(formatElapsed(6 * M, "si"), "6 මිනි.");
+  assert.equal(formatElapsed(75 * M, "ta"), "1 மணி 15 நிமி.");
+  assert.equal(formatElapsed(null), "");
+  assert.equal(formatDuration(t0, t0 + 6 * M), "6 min");
+
+  // Missing, legacy or skewed timestamps → unknown; a small skew counts as zero.
+  assert.equal(elapsedMs(undefined, t0), null);
+  assert.equal(elapsedMs(t0, 0), null);
+  assert.equal(elapsedMs(t0, t0 - 5 * M), null);
+  assert.equal(elapsedMs(t0, t0 - 20_000), 0);
+
+  const placed = { ...order([drink()]), createdAt: t0 };
+  assert.deepEqual(orderTimeline(placed), { placedAt: t0, servedAt: null, receivedAt: null, serveMs: null, confirmMs: null, totalMs: null });
+
+  const served = { ...placed, status: "served", servedAt: t0 + 6 * M };
+  const s = orderTimeline(served);
+  assert.equal(s.serveMs, 6 * M);
+  assert.equal(s.confirmMs, null);
+  assert.equal(s.totalMs, null);
+
+  const received = { ...served, receivedAt: t0 + 8 * M, confirmedBy: "u1" };
+  const r = orderTimeline(received);
+  assert.deepEqual([r.serveMs, r.confirmMs, r.totalMs].map((ms) => formatElapsed(ms)), ["6 min", "2 min", "8 min"]);
+
+  // Undo puts it back to pending: served/confirmed times no longer count, even if stale fields linger.
+  const undone = { ...received, status: "pending" };
+  assert.deepEqual(orderTimeline(undone), { placedAt: t0, servedAt: null, receivedAt: null, serveMs: null, confirmMs: null, totalMs: null });
+
+  // Legacy served order without servedAt: placed time only, no durations.
+  const legacy = { ...placed, status: "served", servedAt: null };
+  assert.equal(orderTimeline(legacy).serveMs, null);
+
+  assert.equal(averageServeMs([placed, served, received, legacy, { ...served, servedAt: t0 + 10 * M }]), (6 * M + 6 * M + 10 * M) / 3);
+  assert.equal(averageServeMs([placed]), null);
+});

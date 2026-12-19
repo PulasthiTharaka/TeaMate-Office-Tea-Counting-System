@@ -262,7 +262,7 @@ export function ErrorNote({ error }) {
  * Search + filter bar for order lists. Wraps cleanly on phones.
  * selects: [{ id, label: T, value, onChange, options: [{ value, t }] }]
  */
-export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, active, onClear, className = "" }) {
+export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, active, onClear, extra = null, className = "" }) {
   const lang = useLang();
   return (
     <div className={cx("space-y-2", className)} role="search">
@@ -299,7 +299,10 @@ export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, act
         ))}
       </div>
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-stone-500">
-        <span data-testid="filter-count">{fmt(tr(T.showingOf, lang), { n: shown, total })}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span data-testid="filter-count">{fmt(tr(T.showingOf, lang), { n: shown, total })}</span>
+          {extra}
+        </span>
         {active && (
           <button
             type="button"

@@ -397,6 +397,8 @@ export const T = {
   today: { en: "Today", si: "අද", ta: "இன்று" },
   items: { en: "items", si: "අයිතම", ta: "பொருட்கள்" },
   item: { en: "item", si: "අයිතමය", ta: "பொருள்" },
+  orderOne: { en: "order", si: "ඇණවුම", ta: "ஆர்டர்" },
+  ordersMany: { en: "orders", si: "ඇණවුම්", ta: "ஆர்டர்கள்" },
   guestOf: { en: "Guest of", si: "අමුත්තා:", ta: "விருந்தினர்:" },
   newOrderHint: { en: "Your earlier order was served. Anything you send now is a new order.", si: "ඔබේ කලින් ඇණවුම පිළිගන්වා ඇත. දැන් යවන ඕනෑම දෙයක් නව ඇණවුමකි.", ta: "உங்கள் முந்தைய ஆர்டர் வழங்கப்பட்டது. இப்போது அனுப்புவது புதிய ஆர்டர்." },
 
@@ -502,6 +504,13 @@ export const T = {
   },
   receivedToast: { en: "Thanks! Marked as received", si: "ස්තුතියි! ලැබුණු බව සටහන් විය", ta: "நன்றி! பெறப்பட்டதாகக் குறிக்கப்பட்டது" },
   receivedCount: { en: "Received", si: "ලැබුණු", ta: "பெறப்பட்டவை" },
+  // v4.5: order timeline
+  tlOrdered: { en: "Ordered", si: "ඇණවුම් කළේ", ta: "ஆர்டர் செய்தது" },
+  tlServed: { en: "Served", si: "පිළිගැන්වූයේ", ta: "வழங்கியது" },
+  tlConfirmed: { en: "Confirmed", si: "තහවුරු කළේ", ta: "உறுதிப்படுத்தியது" },
+  tlTotal: { en: "Total", si: "මුළු කාලය", ta: "மொத்தம்" },
+  tlLabel: { en: "Order timeline", si: "ඇණවුම් කාලරේඛාව", ta: "ஆர்டர் காலவரிசை" },
+  avgServe: { en: "Avg serve", si: "සාමාන්‍ය පිළිගැන්වීම", ta: "சராசரி வழங்கல்" },
   // v4.4: clean Order tab, search & filters
   cup: { en: "cup", si: "කෝප්පය", ta: "கோப்பை" },
   readyToConfirm: { en: "Ready to Confirm", si: "තහවුරු කිරීමට සූදානම්", ta: "உறுதிப்படுத்தத் தயார்" },

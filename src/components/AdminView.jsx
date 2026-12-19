@@ -26,7 +26,7 @@ import { Button, Card, CardHeader, EmptyState, ErrorNote, Field, Loading, Tabs, 
 import { T } from "../lib/constants.js";
 import { iconFor } from "../lib/menu.js";
 import { orderStats } from "../lib/orders.js";
-import { tr, useLang } from "../lib/i18n.js";
+import { plural, tr, useLang } from "../lib/i18n.js";
 import { localDateKey } from "../lib/time.js";
 import { accessBlock, DEPT_ID_RE, deptLink, slugifyDept } from "../lib/users.js";
 import { useDeptOrders, useUsers } from "../hooks/useData.js";
@@ -187,7 +187,7 @@ function Overview({ departments, users }) {
                   id: d.dept,
                   name: nameOf(d.dept),
                   value: d.cups,
-                  extra: `${d.orders} ${tr(T.statOrders, lang).toLowerCase()}`,
+                  extra: plural(d.orders, T.orderOne, T.ordersMany, lang),
                   icon: Building2,
                 }))}
               />
