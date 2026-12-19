@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LogOut, ShieldAlert } from "lucide-react";
 import Header from "./components/Header.jsx";
-import AuthScreen from "./components/AuthScreen.jsx";
+import AuthScreen, { BLOCK_NOTICES } from "./components/AuthScreen.jsx";
 import StaffView from "./components/StaffView.jsx";
 import KitchenView from "./components/KitchenView.jsx";
 import AdminView from "./components/AdminView.jsx";
@@ -17,7 +17,7 @@ import { ACTIVE_DEPT_KEY, LANG_KEY, loadJSON, saveJSON } from "./lib/storage.js"
 import { DEFAULT_LANG, LANG_IDS, LangContext } from "./lib/i18n.js";
 import { unlockAudio } from "./lib/chime.js";
 import { T } from "./lib/constants.js";
-import { deptLink, deptsFor } from "./lib/users.js";
+import { accessBlock, deptLink, deptsFor } from "./lib/users.js";
 import { signOut } from "./services/authService.js";
 
 const loadLang = () => {
@@ -57,6 +57,7 @@ export default function App() {
   const [inviteDeptId, setInviteDeptId] = useState(inviteFromUrl);
   const [activeDeptId, setActiveDeptId] = useState(() => loadJSON(ACTIVE_DEPT_KEY, null));
   const [shareOpen, setShareOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState(null);
   const [toast, setToast] = useState(null);
 
   const setup = useSetup();
@@ -76,6 +77,17 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang === "all" ? "en" : lang;
   }, [lang]);
+
+  // A disabled (or not yet approved) account is signed out at once, wherever it is open,
+  // and the sign-in screen explains why. The rules block it on the server regardless.
+  useEffect(() => {
+    if (auth.status !== "disabled") return;
+    const block = accessBlock(auth.profile) ?? "disabled";
+    // A tea maker request that was created a moment ago gets "Request sent!" rather than "still waiting".
+    const justRequested = block === "pending" && Date.now() - (auth.profile?.createdAt ?? 0) < 60_000;
+    setAuthNotice(BLOCK_NOTICES[justRequested ? "requested" : block]);
+    signOut().catch(() => {});
+  }, [auth.status, auth.profile]);
 
   // Once signed in, the invite link has done its job (after Sign Out the screen opens on Sign In).
   useEffect(() => {
@@ -107,6 +119,7 @@ export default function App() {
   const hideToast = useCallback(() => setToast(null), []);
   const doSignOut = () => {
     setShareOpen(false);
+    setAuthNotice(null);
     signOut().catch(() => {});
   };
 
@@ -123,12 +136,13 @@ export default function App() {
           inviteDeptId={inviteDeptId}
           lang={lang}
           onLangChange={changeLang}
+          notice={authNotice}
         />
         <Toast toast={toast} onClose={hideToast} />
       </LangContext.Provider>
     );
   } else if (auth.status === "disabled") {
-    body = <Notice t={T.accountDisabled} onSignOut={doSignOut} />;
+    body = <Loading />; // signing out (see the effect above)
   } else if (auth.status === "noProfile" || auth.status === "error") {
     body = <Notice t={auth.error ? { en: auth.error } : T.profileMissing} onSignOut={doSignOut} />;
   } else if (profile.role === "admin") {
@@ -160,7 +174,7 @@ export default function App() {
           onShare={dept ? () => setShareOpen(true) : null}
           lang={lang}
           onLangChange={changeLang}
-          onSignOut={auth.status === "loading" ? null : doSignOut}
+          onSignOut={profile ? doSignOut : null}
         />
 
         <main className={`mx-auto space-y-5 px-4 pb-16 pt-5 ${wide ? "max-w-7xl" : "max-w-2xl"}`}>

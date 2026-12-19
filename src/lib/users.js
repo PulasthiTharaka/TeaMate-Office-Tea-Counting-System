@@ -4,6 +4,8 @@
  */
 
 export const ROLE_IDS = ["admin", "teamaker", "staff"];
+/** Tea maker self-registration: "pending" until the admin approves (or rejects) it. Everyone else: "none". */
+export const APPROVAL_IDS = ["none", "pending", "approved", "rejected"];
 
 export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 export const DEPT_ID_RE = /^[a-z0-9][a-z0-9-]{1,30}$/;
@@ -44,9 +46,18 @@ export function normalizeProfile(raw) {
       ? [...new Set(raw.departmentIds.filter((d) => DEPT_ID_RE.test(String(d))))].slice(0, MAX_DEPTS_PER_USER)
       : [],
     active: raw.active !== false,
+    disabledAt: raw.active === false ? Number(raw.disabledAt) || null : null,
+    approvalStatus: APPROVAL_IDS.includes(raw.approvalStatus) ? raw.approvalStatus : "none",
     createdAt: Number(raw.createdAt) || 0,
     updatedAt: Number(raw.updatedAt) || Number(raw.createdAt) || 0,
   };
+}
+
+/** Why a profile can't use TeaMate right now: null (it can), "pending", "rejected" or "disabled". */
+export function accessBlock(p) {
+  if (!p || p.active) return null;
+  if (p.approvalStatus === "pending" || p.approvalStatus === "rejected") return p.approvalStatus;
+  return "disabled";
 }
 
 /** The profile document as stored (no secrets; the local backend keeps its password hash separately). */
@@ -58,6 +69,8 @@ export function profileDoc(p) {
     role: p.role,
     departmentIds: p.departmentIds,
     active: p.active,
+    disabledAt: p.disabledAt,
+    approvalStatus: p.approvalStatus,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
   };

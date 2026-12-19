@@ -21,7 +21,7 @@ import {
   inMemoryPersistence,
   connectAuthEmulator,
 } from "firebase/auth";
-import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc, writeBatch } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDoc, getDocFromServer, onSnapshot, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import {
   LOCAL_KEYS,
   armWatchdog,
@@ -42,6 +42,7 @@ import {
 } from "./backend.js";
 import {
   PASSWORD_MIN,
+  accessBlock,
   cleanDisplayName,
   isValidUsername,
   normalizeProfile,
@@ -54,7 +55,7 @@ export class AuthError extends Error {
   constructor(code, message = code) {
     super(message);
     this.name = "AuthError";
-    this.code = code; // "bad-login" | "username-taken" | "setup-done" | "invalid"
+    this.code = code; // "bad-login" | "username-taken" | "setup-done" | "invalid" | "disabled" | "pending" | "rejected"
   }
 }
 
@@ -63,7 +64,7 @@ function checkCredentials(username, password) {
   if (String(password ?? "").length < PASSWORD_MIN) throw new AuthError("invalid", "Password too short");
 }
 
-function newProfile({ uid, username, displayName, role, departmentIds = [] }) {
+function newProfile({ uid, username, displayName, role, departmentIds = [], active = true, approvalStatus = "none" }) {
   const now = Date.now();
   return normalizeProfile({
     uid,
@@ -71,10 +72,32 @@ function newProfile({ uid, username, displayName, role, departmentIds = [] }) {
     displayName: cleanDisplayName(displayName),
     role,
     departmentIds,
-    active: true,
+    active,
+    disabledAt: active ? null : now,
+    approvalStatus,
     createdAt: now,
     updatedAt: now,
   });
+}
+
+/** What a self sign-up creates: an active staff account, or a blocked tea maker request awaiting the admin. */
+const signUpProfile = ({ uid, username, displayName, deptId, requestTeaMaker }) =>
+  requestTeaMaker
+    ? newProfile({ uid, username, displayName, role: "teamaker", departmentIds: [deptId], active: false, approvalStatus: "pending" })
+    : newProfile({ uid, username, displayName, role: "staff", departmentIds: [deptId] });
+
+/** Turns an admin edit into profile fields; disabling stamps disabledAt, enabling clears it. */
+function patchFields(patch) {
+  const f = { updatedAt: Date.now() };
+  if (patch.displayName != null) f.displayName = cleanDisplayName(patch.displayName);
+  if (patch.departmentIds != null) f.departmentIds = patch.departmentIds;
+  if (patch.role === "staff" || patch.role === "teamaker") f.role = patch.role;
+  if (patch.approvalStatus != null) f.approvalStatus = patch.approvalStatus;
+  if (patch.active != null) {
+    f.active = Boolean(patch.active);
+    f.disabledAt = patch.active ? null : Date.now();
+  }
+  return f;
 }
 
 /* ------------------------------------------------------------------ */
@@ -91,7 +114,7 @@ async function localAddUser({ username, password, ...rest }) {
   const uname = normalizeUsername(username);
   if (users.some((u) => u.username === uname)) throw new AuthError("username-taken");
   const salt = randomId(12);
-  const profile = newProfile({ uid: randomId(20), username: uname, ...rest });
+  const profile = newProfile({ ...rest, uid: randomId(20), username: uname });
   writeLocal(LOCAL_KEYS.users, [...users, { ...profileDoc(profile), salt, hash: await hashPassword(password, salt) }]);
   return profile;
 }
@@ -133,12 +156,16 @@ const local = {
   async signIn(username, password) {
     const u = readUsers().find((x) => x.username === normalizeUsername(username));
     if (!u || (await hashPassword(password, u.salt)) !== u.hash) throw new AuthError("bad-login");
+    const block = accessBlock(normalizeProfile(u));
+    if (block) throw new AuthError(block);
     writeLocal(LOCAL_KEYS.session, { uid: u.uid });
   },
 
-  async signUpStaff({ username, displayName, password, deptId }) {
-    const p = await localAddUser({ username, password, displayName, role: "staff", departmentIds: [deptId] });
-    writeLocal(LOCAL_KEYS.session, { uid: p.uid });
+  async signUp({ username, displayName, password, deptId, requestTeaMaker }) {
+    const draft = signUpProfile({ uid: "x", username, displayName, deptId, requestTeaMaker });
+    const p = await localAddUser({ username, password, ...draft });
+    if (p.active) writeLocal(LOCAL_KEYS.session, { uid: p.uid });
+    return p.active ? "signedIn" : "pending";
   },
 
   async signOut() {
@@ -149,14 +176,14 @@ const local = {
     return listenLocal(() => cb(readUsers().map(normalizeProfile).filter(Boolean)), [LOCAL_KEYS.users]);
   },
 
-  async createTeaMaker({ username, displayName, password, departmentIds }) {
-    await localAddUser({ username, password, displayName, role: "teamaker", departmentIds });
+  async createUser({ username, displayName, password, role, departmentIds }) {
+    await localAddUser({ username, password, displayName, role, departmentIds });
   },
 
   async updateUser(uid, patch) {
     writeLocal(
       LOCAL_KEYS.users,
-      readUsers().map((u) => (u.uid === uid ? { ...u, ...profileDoc(normalizeProfile({ ...u, ...patch, updatedAt: Date.now() })) } : u))
+      readUsers().map((u) => (u.uid === uid ? { ...u, ...profileDoc(normalizeProfile({ ...u, ...patchFields(patch) })) } : u))
     );
   },
 
@@ -252,13 +279,20 @@ const remote = {
       armWatchdog();
       stopProfile = onSnapshot(
         doc(db, "users", user.uid),
+        { includeMetadataChanges: true },
         (snap) => {
           reportSnapshot(snap);
+          // A profile this browser just wrote (sign-up, first-run setup) isn't on the server yet:
+          // other listeners opened now would be refused by the rules, so wait for the commit.
+          if (snap.metadata.hasPendingWrites) return;
           if (!snap.exists()) {
             if (creatingProfile || snap.metadata.fromCache) return; // still being written / not confirmed yet
             return emit({ status: "noProfile", profile: null });
           }
           const profile = normalizeProfile(snap.data());
+          // A cached "disabled" copy may be stale (the admin may have re-enabled the account):
+          // only the server's word signs someone out.
+          if (!profile?.active && snap.metadata.fromCache) return;
           emit({ status: profile?.active ? "signedIn" : "disabled", profile });
         },
         (err) => {
@@ -286,19 +320,31 @@ const remote = {
   },
 
   async signIn(username, password) {
-    const { auth } = firebase();
+    const { auth, db } = firebase();
+    let cred;
     try {
-      await signInWithEmailAndPassword(auth, usernameToEmail(normalizeUsername(username)), password);
+      cred = await signInWithEmailAndPassword(auth, usernameToEmail(normalizeUsername(username)), password);
     } catch (err) {
       throw mapAuthError(err);
     }
+    // Disabled, pending and rejected accounts are turned away at the door (the rules block them anyway).
+    const ref = doc(db, "users", cred.user.uid);
+    const snap = await withTimeout(getDocFromServer(ref)).catch(() => getDoc(ref).catch(() => null));
+    const block = snap?.exists() ? accessBlock(normalizeProfile(snap.data())) : null;
+    if (block) {
+      await fbSignOut(auth).catch(() => {});
+      throw new AuthError(block);
+    }
   },
 
-  async signUpStaff({ username, displayName, password, deptId }) {
+  async signUp({ username, displayName, password, deptId, requestTeaMaker }) {
     const { auth, db } = firebase();
     await createWithProfile(auth, { username, password }, (uid) =>
-      setDoc(doc(db, "users", uid), profileDoc(newProfile({ uid, username, displayName, role: "staff", departmentIds: [deptId] })))
+      setDoc(doc(db, "users", uid), profileDoc(signUpProfile({ uid, username, displayName, deptId, requestTeaMaker })))
     );
+    if (!requestTeaMaker) return "signedIn";
+    await fbSignOut(auth).catch(() => {}); // a request can't do anything until the admin approves it
+    return "pending";
   },
 
   signOut: () => fbSignOut(firebase().auth),
@@ -315,27 +361,20 @@ const remote = {
     );
   },
 
-  async createTeaMaker({ username, displayName, password, departmentIds }) {
+  async createUser({ username, displayName, password, role, departmentIds }) {
     const { db } = firebase();
     const auth = helperAuth();
     try {
       await createWithProfile(auth, { username, password }, (uid) =>
         // Written by the admin's own session (the main app), which the rules allow.
-        setDoc(doc(db, "users", uid), profileDoc(newProfile({ uid, username, displayName, role: "teamaker", departmentIds })))
+        setDoc(doc(db, "users", uid), profileDoc(newProfile({ uid, username, displayName, role, departmentIds })))
       );
     } finally {
       await fbSignOut(auth).catch(() => {});
     }
   },
 
-  async updateUser(uid, patch) {
-    const { db } = firebase();
-    const fields = { updatedAt: Date.now() };
-    if (patch.displayName != null) fields.displayName = cleanDisplayName(patch.displayName);
-    if (patch.departmentIds != null) fields.departmentIds = patch.departmentIds;
-    if (patch.active != null) fields.active = Boolean(patch.active);
-    await withTimeout(updateDoc(doc(db, "users", uid), fields));
-  },
+  updateUser: (uid, patch) => withTimeout(updateDoc(doc(firebase().db, "users", uid), patchFields(patch))),
 
   // Removes the TeaMate profile, which is what every rule checks. The login itself stays in
   // Firebase Authentication (deleting other users needs the Admin SDK); it can't do anything.
@@ -364,18 +403,32 @@ export async function signIn(username, password) {
   return impl.signIn(normalizeUsername(username), password);
 }
 
-export async function signUpStaff({ username, displayName, password, deptId }) {
+/**
+ * Self sign-up. Staff are signed straight in ("signedIn"); a Tea Maker request is created
+ * disabled and pending, and the caller is left signed out ("pending") until the admin approves.
+ */
+export async function signUp({ username, displayName, password, deptId, requestTeaMaker = false }) {
   checkCredentials(username, password);
-  return impl.signUpStaff({ username: normalizeUsername(username), displayName, password, deptId });
+  return impl.signUp({ username: normalizeUsername(username), displayName, password, deptId, requestTeaMaker });
 }
 
 export const signOut = () => impl.signOut();
 
 /* Admin only (enforced by firestore.rules in Firebase mode). */
 export const subscribeUsers = (cb) => impl.subscribeUsers(cb);
-export async function createTeaMaker({ username, displayName, password, departmentIds }) {
+
+/** Admin: creates a staff (one department) or tea maker (one or more) account; the admin stays signed in. */
+export async function createUser({ username, displayName, password, role, departmentIds }) {
   checkCredentials(username, password);
-  return impl.createTeaMaker({ username: normalizeUsername(username), displayName, password, departmentIds });
+  if (role !== "staff" && role !== "teamaker") throw new AuthError("invalid", "Invalid role");
+  return impl.createUser({ username: normalizeUsername(username), displayName, password, role, departmentIds });
 }
+
+/** Admin: { displayName?, departmentIds?, role? (staff ↔ teamaker), active?, approvalStatus? }. */
 export const updateUser = (uid, patch) => impl.updateUser(uid, patch);
+export const disableUser = (uid) => impl.updateUser(uid, { active: false });
+export const enableUser = (uid) => impl.updateUser(uid, { active: true });
+/** Admin: approves a tea maker request for the chosen departments. */
+export const approveTeaMaker = (uid, departmentIds) => impl.updateUser(uid, { role: "teamaker", departmentIds, approvalStatus: "approved", active: true });
+export const rejectTeaMaker = (uid) => impl.updateUser(uid, { approvalStatus: "rejected", active: false });
 export const removeUser = (uid) => impl.removeUser(uid);

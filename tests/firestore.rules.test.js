@@ -244,6 +244,50 @@ test("tea-ready flag and reset are tea-maker only; members see the flag", async 
   await ok(batchFor(tm));
 });
 
+test("tea maker self-registration stays blocked until the admin approves it", async () => {
+  const req = await account("tm.request");
+  const ref = (c) => doc(c.db, "users", req.uid);
+  const board = (c) => query(collection(c.db, "departments", "it-dept", "orders"), where("date", "==", DATE), where("session", "==", "morning"));
+  // A request can't be created already active or already approved.
+  await denied(setDoc(ref(req), profile(req, "teamaker", ["it-dept"], { active: true, approvalStatus: "pending" })));
+  await denied(setDoc(ref(req), profile(req, "teamaker", ["it-dept"], { active: false, approvalStatus: "approved" })));
+  await denied(setDoc(ref(req), profile(req, "teamaker", ["closed"], { active: false, approvalStatus: "pending" })));
+  await ok(setDoc(ref(req), profile(req, "teamaker", ["it-dept"], { active: false, approvalStatus: "pending", disabledAt: now })));
+
+  // Pending: sees only its own profile; no board, menu, orders or self-approval.
+  await ok(getDoc(ref(req)));
+  await denied(getDocs(board(req)));
+  await denied(setDoc(doc(req.db, "departments", "it-dept", "menu", "current"), menu));
+  await denied(updateDoc(ref(req), { active: true, approvalStatus: "approved" }));
+  await denied(updateDoc(ref(req), { displayName: "Sneaky", updatedAt: now }));
+
+  // The admin approves (and picks the departments): the tea maker can work.
+  await ok(updateDoc(ref(admin), { active: true, approvalStatus: "approved", disabledAt: null, departmentIds: ["it-dept", "hr"], updatedAt: now }));
+  await ok(getDocs(board(req)));
+});
+
+test("admin user management: create staff, switch roles, disable and re-enable", async () => {
+  const emp = await account("emp.direct");
+  await denied(setDoc(doc(kasun.db, "users", emp.uid), profile(emp, "staff", ["hr"]))); // staff can't create accounts
+  await ok(setDoc(doc(admin.db, "users", emp.uid), profile(emp, "staff", ["hr"])));
+  await denied(setDoc(doc(admin.db, "users", emp.uid), profile(emp, "admin", []))); // no new admins
+  await ok(updateDoc(doc(admin.db, "users", emp.uid), { role: "teamaker", departmentIds: ["hr", "it-dept"], updatedAt: now }));
+  await denied(updateDoc(doc(admin.db, "users", emp.uid), { role: "admin", updatedAt: now }));
+  await ok(updateDoc(doc(admin.db, "users", emp.uid), { role: "staff", departmentIds: ["hr"], displayName: "Emp Moved", updatedAt: now }));
+
+  // Disabled: even reading their own order history is refused, and so is ordering.
+  const mine = query(collection(kasun.db, "departments", "it-dept", "orders"), where("uid", "==", kasun.uid));
+  await ok(getDocs(mine));
+  await ok(updateDoc(doc(admin.db, "users", kasun.uid), { active: false, disabledAt: now, updatedAt: now }));
+  await denied(getDocs(mine));
+  const o = orderFor(kasun, "it-dept");
+  await denied(setDoc(orderRef(kasun, o), o));
+  await ok(getDoc(doc(kasun.db, "users", kasun.uid))); // the app reads this to show "disabled by admin"
+
+  await ok(updateDoc(doc(admin.db, "users", kasun.uid), { active: true, disabledAt: null, updatedAt: now }));
+  await ok(setDoc(orderRef(kasun, o), o));
+});
+
 test("a disabled account can't do anything; admin deletes a department", async () => {
   await ok(updateDoc(doc(admin.db, "users", sales.uid), { active: false, updatedAt: now }));
   const o = orderFor(sales, "sales");

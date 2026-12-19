@@ -52,7 +52,7 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 
 | | **Super Admin** | **Tea Maker** | **Staff** |
 | --- | --- | --- | --- |
-| How they get an account | First-run *Set up TeaMate* screen | Created by the admin | Sign up via a department link / QR |
+| How they get an account | First-run *Set up TeaMate* screen | Created by the admin, or a sign-up request the admin approves | Sign up via a department link / QR, or created by the admin |
 | Departments | All | The ones the admin assigns (one or more; switch in the header) | Exactly one |
 | Order tea (self and guests) | – | – | ✅ |
 | Edit / cancel own **pending** orders | – | – | ✅ |
@@ -60,7 +60,7 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 | Notify Tea Ready 🔔, Reset Session | ✅ (via rules) | ✅ their departments | – |
 | Menu & items CRUD | ✅ (via rules) | ✅ per department | – |
 | History | Every department (Overview) | Department history (30 days) | My History + *Reorder same* |
-| Departments, accounts, statistics | ✅ | – | – |
+| Departments, users (add / edit / disable / approve), statistics | ✅ | – | – |
 
 Every permission in this table is enforced by `firestore.rules`, not just hidden in the UI.
 
@@ -85,8 +85,12 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 ### Admin: departments, people and statistics
 - **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the full recent order log.
 - **Departments.** Create, rename (trilingual), close for sign-up, or delete (removes its menu, orders and history). Each has a code, an invite link and a printable **QR code**.
-- **Tea Makers.** Create accounts (username, password, display name) and assign one or more departments; edit, disable or remove them.
-- **People.** Everyone, filterable by department; disable or remove accounts.
+- **Users** (*පරිශීලකයින් / பயனர்கள்*). One list of every account, with search and filters by **role**, **department** and **status** (*Active / Disabled / Pending approval*):
+  - **Add user:** create an **Employee** (one department) or a **Tea Maker** (one or more departments) with a username and password. The admin stays signed in (a second, in-memory Firebase Auth instance creates the account).
+  - **Edit:** display name, department(s) and **role** (Employee ↔ Tea Maker). Order history is kept, because orders belong to the account, not the role.
+  - **Disable / Re-enable:** *Disable* sets `active: false` and stamps `disabledAt`. The person is signed out at once on every open device, can't sign in again (*"Account disabled by Admin"*), and the security rules refuse all of their reads and writes. *Re-enable* restores everything.
+  - **Remove:** deletes the TeaMate profile (see the note under the rules below).
+- **Tea Maker approvals.** On the Sign Up screen, an employee can tick **Request Tea Maker access**. The account is created as a Tea Maker that is **disabled and pending** (`active: false`, `approvalStatus: "pending"`), so it can't do anything yet. The Users tab shows a badge and a **Pending Tea Maker requests** card. **Approve** lets you choose the departments and activates the account; **Reject** keeps it blocked (it can still be approved later).
 
 ### Everywhere
 - **Trilingual UI.** `EN | සිං | தமிழ் | All` on every screen, including sign-in. A single language shows English as a subtitle; **All** shows English with Sinhala and Tamil beneath.
@@ -150,7 +154,7 @@ OfficeMate/
 | Path | Contents |
 | --- | --- |
 | `config/setup` | `{ adminUid, createdAt }`, written once by the first-run setup. Readable by anyone (so the app knows whether to show setup). |
-| `users/{uid}` | `{ uid, username, displayName, role: admin \| teamaker \| staff, departmentIds[], active, createdAt, updatedAt }` |
+| `users/{uid}` | `{ uid, username, displayName, role: admin \| teamaker \| staff, departmentIds[], active, disabledAt, approvalStatus: none \| pending \| approved \| rejected, createdAt, updatedAt }` |
 | `departments/{deptId}` | `{ id, name: { en, si, ta }, active, createdAt, updatedAt }`. `deptId` is the code used in `?dept=`. Readable by anyone (the sign-up form lists them). |
 | `departments/{deptId}/menu/current` | `{ drinks[], sugars[], extras[], snacks[], updatedAt }`, that department's menu |
 | `departments/{deptId}/sessions/{date}_{session}` | `{ date, session, readyAt, readyCount }`, the *Tea is ready* signal |
@@ -173,9 +177,9 @@ An **order**:
 
 ### How `firestore.rules` protects the data
 
-- **Profiles drive everything.** Each request reads the caller's `users/{uid}`; a missing or disabled profile can do nothing.
+- **Profiles drive everything.** Each request reads the caller's `users/{uid}`. A missing profile, or one with `active == false` (disabled by the admin, or a Tea Maker request awaiting approval), can do nothing but read its own profile: no orders (not even their own history), menus, boards or tea-ready flags.
 - **Setup can happen once.** `config/setup` and the first admin profile are written together and only while no admin exists.
-- **No self-promotion.** Self sign-up can only create a `staff` profile, for one open department, with the username the account actually signs in with. Only the admin creates tea makers; roles and usernames never change; the admin can't disable or delete themselves.
+- **No self-promotion.** Self sign-up can only create an active `staff` profile, or a `teamaker` profile that is **inactive and pending**, for one open department, with the username the account actually signs in with; nobody can approve or re-activate themselves. Only the admin creates accounts for others, approves requests, and switches roles (only between `staff` and `teamaker`). Usernames never change, nobody becomes admin this way, and the admin can't disable or delete themselves.
 - **Department isolation.** Staff read their own orders only; tea makers read and manage only their assigned departments; menus and tea-ready flags are visible to department members.
 - **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status` and `servedAt` (Mark Served / Undo) or delete.
 - **Everything else is closed**, including the TeaMate v3 collections (`orders`, `config/menu`, `kitchenDevices`).
@@ -263,8 +267,8 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 ## Testing
 
 ```bash
-npm test            # 16 logic tests: tray merging & quantities, batch sums, reorder, history, stats, users, Sri Lanka time
-npm run test:rules  # 10 security-rules tests (Auth + Firestore emulators, needs Java 21+)
+npm test            # 17 logic tests: tray merging & quantities, batch sums, reorder, history, stats, users & access, Sri Lanka time
+npm run test:rules  # 12 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling
 ```
 
 `test:rules` uses the demo project `demo-teamate` and never touches a real Firebase project. If Java can't start the emulator on Windows (*"Unable to establish loopback connection"*), point it at a short folder first:
@@ -285,7 +289,7 @@ Run the real Firebase code path (Authentication, Firestore, rules, live sync) wi
    VITE_FIREBASE_PROJECT_ID=demo-teamate
    VITE_FIREBASE_APP_ID=demo-app
    ```
-2. In one terminal: `npm run emulators` (needs Java). In another: `npm run dev:emulator`.
+2. In one terminal: `npm run emulators` (needs Java 21+; the scripts pin `firebase-tools@15`, since v16 needs Java 25). In another: `npm run dev:emulator`.
 3. Open `http://localhost:5173` for one user and `http://127.0.0.1:5173` for a second one (different origins keep separate sign-ins), e.g. a tea maker and a staff member side by side.
 
 ## Scripts

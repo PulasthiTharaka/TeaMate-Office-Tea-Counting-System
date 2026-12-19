@@ -24,7 +24,7 @@ import {
   dedupeOrders,
 } from "../src/lib/orders.js";
 import { normalizeMenu, cloneDefaultMenu, newItemId, DEFAULT_MENU } from "../src/lib/menu.js";
-import { isValidUsername, normalizeUsername, normalizeProfile, normalizeDept, slugifyDept, deptsFor } from "../src/lib/users.js";
+import { isValidUsername, normalizeUsername, normalizeProfile, normalizeDept, slugifyDept, deptsFor, accessBlock } from "../src/lib/users.js";
 import { tr, sub } from "../src/lib/i18n.js";
 import { localDateKey, getActiveSession, cutoffInfo, formatDuration } from "../src/lib/time.js";
 import { QTY_MAX, ITEMS_MAX } from "../src/lib/constants.js";
@@ -70,6 +70,21 @@ test("profiles and departments are normalised", () => {
   const depts = [normalizeDept({ id: "a1", name: "A" }), normalizeDept({ id: "b1", name: "B" })];
   assert.equal(deptsFor({ role: "admin", departmentIds: [] }, depts).length, 2);
   assert.deepEqual(deptsFor({ role: "teamaker", departmentIds: ["b1"] }, depts).map((d) => d.id), ["b1"]);
+});
+
+test("account access: disabled, pending and rejected profiles are blocked", () => {
+  const base = { uid: "u1", username: "kasun", displayName: "Kasun", role: "staff", departmentIds: ["it-dept"] };
+  assert.equal(accessBlock(normalizeProfile({ ...base, active: true })), null);
+  const off = normalizeProfile({ ...base, active: false, disabledAt: 123 });
+  assert.equal(accessBlock(off), "disabled");
+  assert.equal(off.disabledAt, 123);
+  assert.equal(accessBlock(normalizeProfile({ ...base, role: "teamaker", active: false, approvalStatus: "pending" })), "pending");
+  assert.equal(accessBlock(normalizeProfile({ ...base, role: "teamaker", active: false, approvalStatus: "rejected" })), "rejected");
+  const legacy = normalizeProfile(base); // v4.0 profiles have neither field
+  assert.equal(legacy.active, true);
+  assert.equal(legacy.approvalStatus, "none");
+  assert.equal(legacy.disabledAt, null);
+  assert.equal(normalizeProfile({ ...base, approvalStatus: "hacked" }).approvalStatus, "none");
 });
 
 /* ---------------- B. multi-item orders with quantities ---------------- */

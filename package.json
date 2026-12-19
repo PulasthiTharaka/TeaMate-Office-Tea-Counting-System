@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "preview:lan": "vite preview --host",
     "test": "node --test tests/logic.test.js",
-    "test:rules": "npx -y firebase-tools emulators:exec --only firestore,auth --project demo-teamate \"node --test tests/firestore.rules.test.js\"",
-    "emulators": "npx -y firebase-tools@latest emulators:start --only auth,firestore --project demo-teamate",
+    "test:rules": "npx -y firebase-tools@15 emulators:exec --only firestore,auth --project demo-teamate \"node --test tests/firestore.rules.test.js\"",
+    "emulators": "npx -y firebase-tools@15 emulators:start --only auth,firestore --project demo-teamate",
     "dev:emulator": "vite --mode emulator --host",
     "deploy": "npm run build && firebase deploy",
     "deploy:rules": "firebase deploy --only firestore:rules"

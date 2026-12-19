@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Coffee, AtSign, KeyRound, User, Building2, LogIn, UserPlus, ShieldCheck, Info } from "lucide-react";
+import { Coffee, AtSign, KeyRound, User, Building2, LogIn, UserPlus, ShieldCheck, Info, ChefHat, Hourglass } from "lucide-react";
 import Bi from "./Bi.jsx";
 import LanguageSwitcher from "./LanguageSwitcher.jsx";
 import { Button, Card, ErrorNote, Field, Select } from "./ui.jsx";
@@ -7,10 +7,25 @@ import { T } from "../lib/constants.js";
 import { tr, useLang } from "../lib/i18n.js";
 import { isValidName } from "../lib/orders.js";
 import { PASSWORD_MIN, isValidUsername, normalizeUsername } from "../lib/users.js";
-import { AuthError, createAdmin, signIn, signUpStaff } from "../services/authService.js";
+import { AuthError, createAdmin, signIn, signUp } from "../services/authService.js";
 import { backendMode } from "../services/backend.js";
 
-const AUTH_ERRORS = { "bad-login": T.errBadLogin, "username-taken": T.errUsernameTaken, "setup-done": T.errAuth };
+const AUTH_ERRORS = {
+  "bad-login": T.errBadLogin,
+  "username-taken": T.errUsernameTaken,
+  "setup-done": T.errAuth,
+  disabled: T.accountDisabled,
+  pending: T.pendingApproval,
+  rejected: T.requestRejected,
+};
+
+/** Shown after an account is turned away or signed out because of its status. */
+export const BLOCK_NOTICES = {
+  disabled: { type: "error", t: T.accountDisabled },
+  pending: { type: "info", t: T.pendingApproval },
+  rejected: { type: "error", t: T.requestRejected },
+  requested: { type: "info", t: T.requestSent },
+};
 
 function errorFor(err) {
   if (err instanceof AuthError && AUTH_ERRORS[err.code]) return AUTH_ERRORS[err.code];
@@ -21,7 +36,7 @@ function errorFor(err) {
  * mode "setup": first run, creates the Super Admin.
  * Otherwise Sign In / Sign Up tabs; ?dept=… pre-selects (and shows) the department to join.
  */
-export default function AuthScreen({ setup, departments, inviteDeptId, lang, onLangChange }) {
+export default function AuthScreen({ setup, departments, inviteDeptId, lang, onLangChange, notice: initialNotice = null }) {
   const ui = useLang();
   const openDepts = (departments ?? []).filter((d) => d.active);
   const invited = openDepts.find((d) => d.id === inviteDeptId) ?? null;
@@ -35,6 +50,9 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
   const [deptId, setDeptId] = useState(invited?.id ?? "");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [requestTeaMaker, setRequestTeaMaker] = useState(false);
+  const [notice, setNotice] = useState(initialNotice);
+  useEffect(() => setNotice(initialNotice), [initialNotice]);
 
   const creating = isSetup || mode === "signup";
 
@@ -59,13 +77,26 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
       if (!isSetup && !openDepts.some((d) => d.id === deptId)) return setError(T.errDept);
     }
     setBusy(true);
+    setNotice(null);
     try {
       if (isSetup) await createAdmin({ username, displayName: fullName, password });
-      else if (mode === "signup") await signUpStaff({ username, displayName: fullName, password, deptId });
-      else await signIn(username, password);
+      else if (mode === "signup") {
+        const result = await signUp({ username, displayName: fullName, password, deptId, requestTeaMaker });
+        if (result === "pending") {
+          // The request exists but can't sign in yet: back to Sign In with an explanation.
+          touched.current = true;
+          setMode("signin");
+          setPassword("");
+          setConfirm("");
+          setRequestTeaMaker(false);
+          setNotice(BLOCK_NOTICES.requested);
+          setBusy(false);
+        }
+      } else await signIn(username, password);
       // Success: the auth listener swaps this screen for the app.
     } catch (err) {
-      setError(errorFor(err));
+      if (err instanceof AuthError && BLOCK_NOTICES[err.code]) setNotice(BLOCK_NOTICES[err.code]);
+      else setError(errorFor(err));
       setBusy(false);
     }
   };
@@ -163,6 +194,18 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
             </>
           )}
 
+          {notice && (
+            <p
+              role="alert"
+              className={`mt-4 flex items-start gap-2 rounded-2xl px-3.5 py-3 text-sm font-bold ring-1 ${
+                notice.type === "error" ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-900 ring-amber-200"
+              }`}
+            >
+              {notice.type === "error" ? <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" /> : <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />}
+              <Bi t={notice.t} />
+            </p>
+          )}
+
           <form onSubmit={submit} noValidate className="mt-5 space-y-3.5">
             {creating && (
               <Field label={T.fullName} icon={User} value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={40} autoComplete="name" />
@@ -204,6 +247,22 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
                   <Bi t={T.noDepartments} />
                 </p>
               )
+            )}
+
+            {mode === "signup" && !isSetup && (
+              <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-dashed border-stone-300 p-3">
+                <input type="checkbox" checked={requestTeaMaker} onChange={(e) => setRequestTeaMaker(e.target.checked)} className="peer sr-only" />
+                <span className="relative mt-0.5 h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-amber-500 peer-focus-visible:ring-4 peer-focus-visible:ring-amber-500/25 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition peer-checked:after:translate-x-5" />
+                <ChefHat className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <span className="min-w-0 text-sm">
+                  <span className="block font-bold text-stone-800">
+                    <Bi t={T.requestTeaMaker} inline />
+                  </span>
+                  <span className="block text-xs font-medium text-stone-500">
+                    <Bi t={T.requestTeaMakerHint} inline />
+                  </span>
+                </span>
+              </label>
             )}
 
             <ErrorNote error={error} />

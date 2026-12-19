@@ -13,6 +13,9 @@ rules_version = '2';
 //   staff     their own department: create, edit and cancel their own orders
 //             while pending (served orders are locked)
 //
+// A profile with active == false (disabled by the admin, or a tea maker request
+// still awaiting approval) can do nothing except read its own profile.
+//
 // Departments are readable by anyone (the sign-up form lists them); nothing
 // else is readable without a profile. Anything not matched below is denied,
 // including the TeaMate v3 collections (orders, config/menu, kitchenDevices).
@@ -81,8 +84,11 @@ service cloud.firestore {
 
     function validProfile(uid) {
       let p = request.resource.data;
-      return p.keys().hasOnly(['uid', 'username', 'displayName', 'role', 'departmentIds', 'active', 'createdAt', 'updatedAt'])
+      return p.keys().hasOnly(['uid', 'username', 'displayName', 'role', 'departmentIds', 'active', 'disabledAt',
+                               'approvalStatus', 'createdAt', 'updatedAt'])
         && p.keys().hasAll(['uid', 'username', 'displayName', 'role', 'departmentIds', 'active'])
+        && (!('approvalStatus' in p) || p.approvalStatus in ['none', 'pending', 'approved', 'rejected'])
+        && (!('disabledAt' in p) || p.disabledAt == null || p.disabledAt is number)
         && p.uid == uid
         && p.username is string && p.username.matches('^[a-z0-9][a-z0-9._-]{2,23}$')
         && validText(p.displayName, 1, 40)
@@ -114,12 +120,17 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if
-        // Self sign-up as staff of one open department.
+        // Self sign-up for one open department: as active staff, or as a tea maker
+        // *request* that stays disabled and pending until the admin approves it.
         (signedIn() && request.auth.uid == uid && validProfile(uid) && ownUsername()
-          && request.resource.data.role == 'staff'
-          && request.resource.data.active == true
           && request.resource.data.departmentIds.size() == 1
-          && deptOpen(request.resource.data.departmentIds[0]))
+          && deptOpen(request.resource.data.departmentIds[0])
+          && (
+            (request.resource.data.role == 'staff' && request.resource.data.active == true
+              && request.resource.data.get('approvalStatus', 'none') == 'none')
+            || (request.resource.data.role == 'teamaker' && request.resource.data.active == false
+              && request.resource.data.approvalStatus == 'pending')
+          ))
         // The very first admin, in the same batch that creates config/setup.
         || (signedIn() && request.auth.uid == uid && validProfile(uid) && ownUsername()
           && request.resource.data.role == 'admin'
@@ -130,14 +141,16 @@ service cloud.firestore {
         || (isAdmin() && validProfile(uid) && request.resource.data.role in ['teamaker', 'staff']);
 
       allow update: if
-        // Admin edits name, departments and enabled state; role and username never change,
-        // and the admin can't disable their own account.
+        // Admin edits name, departments, enabled state and approval, and may switch a user
+        // between staff and tea maker. Usernames never change, nobody becomes (or stops being)
+        // admin this way, and the admin can't disable their own account.
         (isAdmin() && validProfile(uid)
-          && request.resource.data.role == resource.data.role
           && request.resource.data.username == resource.data.username
+          && (request.resource.data.role == resource.data.role
+            || (resource.data.role in ['staff', 'teamaker'] && request.resource.data.role in ['staff', 'teamaker']))
           && (uid != request.auth.uid || request.resource.data.active == true))
-        // Anyone may change their own display name.
-        || (signedIn() && request.auth.uid == uid && validProfile(uid)
+        // Active users may change their own display name.
+        || (hasProfile() && request.auth.uid == uid && validProfile(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']));
 
       allow delete: if isAdmin() && uid != request.auth.uid;
@@ -204,7 +217,7 @@ service cloud.firestore {
         }
 
         // Staff see their own orders; the department's tea makers and the admin see all of them.
-        allow read: if signedIn() && (resource.data.uid == request.auth.uid || canManage(deptId));
+        allow read: if (hasProfile() && resource.data.uid == request.auth.uid) || canManage(deptId);
 
         allow create: if inDept(deptId) && validOrder()
           && request.resource.data.uid == request.auth.uid
@@ -225,7 +238,7 @@ service cloud.firestore {
         );
 
         // The owner may cancel while pending; tea makers and the admin may delete any order.
-        allow delete: if (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'pending' && inDept(deptId))
+        allow delete: if (inDept(deptId) && resource.data.uid == request.auth.uid && resource.data.status == 'pending')
           || canManage(deptId);
       }
     }

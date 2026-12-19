@@ -176,7 +176,7 @@ export function Tabs({ tabs, value, onChange, label = "Sections", className = ""
               active ? "bg-stone-900 text-amber-50 shadow-md shadow-stone-900/20" : "text-stone-600 hover:bg-stone-100"
             )}
           >
-            {Icon && <Icon className={cx("h-4 w-4 shrink-0", active && "text-amber-400")} />}
+            {Icon && <Icon className={cx("h-4 w-4 shrink-0", active && "text-amber-400", tabs.length > 2 && "hidden sm:block")} />}
             <Bi t={t} className="min-w-0 items-start text-left leading-tight" />
             {badge > 0 && (
               <span
