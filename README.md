@@ -28,13 +28,23 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 
 ## Screenshots
 
-| Staff: order tray with quantities | Tea maker: kitchen board |
-| :---: | :---: |
-| <img src="docs/screenshots/order-screen-desktop.png" alt="Staff order screen with drink picker, quantity stepper and the order tray" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board with summed batch summary and order cards" width="420"> |
+*Captured from TeaMate v4 with sample data for a Sri Lankan office (local mode).*
 
-| Admin: multi-department overview | Mobile (375px) |
+| Sign in / sign up (trilingual, **All** mode) | Super Admin: multi-department overview |
 | :---: | :---: |
-| <img src="docs/screenshots/admin-overview.png" alt="Admin overview with stat tiles and ranked bars per department, drink and snack" width="420"> | <img src="docs/screenshots/mobile-view.png" alt="Staff order screen on a 375px-wide phone" width="200"> |
+| <img src="docs/screenshots/auth-signin.png" alt="Sign In and Sign Up screen with the EN, Sinhala, Tamil and All language switcher" width="420"> | <img src="docs/screenshots/admin-dashboard.png" alt="Admin overview: cups, orders, snacks and people tiles, ranked bars per department, most popular drinks and snacks, recent orders" width="420"> |
+
+| Staff: multi-item tray with quantities | Tea Maker: kitchen board & batch summary |
+| :---: | :---: |
+| <img src="docs/screenshots/staff-order-screen.png" alt="Staff order screen: this session's order with live status, drink picker with sugar level and quick preferences, snack quantity steppers and the order tray with 2× Milk Tea, 1× Coffee and 3× Wade" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board: batch summary with summed cups and snacks, pending and served order cards, Notify Tea Ready" width="420"> |
+
+| Tea Maker: menu & items manager | Staff: My History with *Reorder same* |
+| :---: | :---: |
+| <img src="docs/screenshots/menu-manager.png" alt="Menu and items manager with drinks, sugar levels, quick preferences and snacks, in-stock toggles, reorder, edit and delete" width="420"> | <img src="docs/screenshots/order-history.png" alt="My History grouped by date and session with Served and Locked status and Reorder same buttons" width="420"> |
+
+| Super Admin: departments & invite QR codes | Mobile (375px) |
+| :---: | :---: |
+| <img src="docs/screenshots/admin-departments.png" alt="Department cards with ?dept= invite codes, member counts, assigned tea makers, sign-up toggle and QR, edit and delete buttons" width="420"> | <img src="docs/screenshots/mobile-view.png" alt="Staff order screen on a 375px-wide phone with no horizontal overflow" width="220"> |
 
 ---
 
@@ -207,7 +217,7 @@ With no Firebase values, TeaMate runs in **local mode**: everything is stored in
 
 1. **Create a project** at <https://console.firebase.google.com>. The free *Spark* plan is plenty.
 2. **Create the database.** *Build → Firestore Database → Create database*, pick a nearby location (e.g. `asia-south1`), start in **production mode**.
-3. **Enable Email/Password sign-in.** *Build → Authentication → Sign-in method → Email/Password → Enable.* (TeaMate v4 no longer uses Anonymous sign-in; you can switch it off.)
+3. **Enable Email/Password sign-in.** *Build → Authentication → Sign-in method → Email/Password →* turn on the first switch (**Email/Password**) → **Save**. This is the only provider TeaMate v4 needs: **Google and Anonymous sign-in are not required** (v3's Anonymous sign-in can be switched off). Until it's enabled, account creation fails with *"Enable Email/Password sign-in"* (`PASSWORD_LOGIN_DISABLED`).
 4. **Register a web app.** *Project settings → General → Your apps → Web (`</>`)*, then copy the `firebaseConfig` values.
 5. **Configure `.env`:**
    ```bash
