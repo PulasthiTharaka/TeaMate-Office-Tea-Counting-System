@@ -1,10 +1,18 @@
 /**
- * Orders (v4): one order = a bundle of items placed by one person (or for one
- * guest) in one department, date and session.
+ * Orders (v4.2): one order = a bundle of items placed by one person in one
+ * department, date and session. Each item says who it is for: the person
+ * themself (isGuest: false) or a guest (isGuest: true, optional guestName),
+ * so "1× Milk Tea for me + 5 guest drinks" is one order with clearly separate
+ * parts.
  *
- *   { id, dept, uid, userName, date, session, guestName,
- *     items: [{ key, kind: "drink" | "snack", id, qty, sugar, extras, snap }],
- *     note, status: "pending" | "served", servedAt, createdAt, updatedAt }
+ *   { id, dept, uid, userName, date, session, guestName: "" (legacy),
+ *     items: [{ key, kind: "drink" | "snack", id, qty, sugar, extras, isGuest, guestName, snap }],
+ *     note, status: "pending" | "served", servedAt,
+ *     receivedAt, confirmedBy,   // set when the employee taps "Confirm Received"
+ *     createdAt, updatedAt }
+ *
+ * Orders saved before v4.2 carried one order-level guestName; normalizeOrder
+ * moves it onto every item of that order.
  *
  * Items keep a snapshot of their names and icons, so an order still reads
  * correctly after the tea maker renames or deletes a menu item.
@@ -39,6 +47,8 @@ export function isValidName(name) {
 export const clampQty = (n) => Math.min(QTY_MAX, Math.max(1, Math.round(Number(n) || 1)));
 
 export const isServed = (order) => order?.status === "served";
+/** Served and confirmed by the employee ("Received ✓"). */
+export const isReceived = (order) => isServed(order) && Boolean(order?.receivedAt);
 
 export const sessionKey = (date, session) => `${date}_${session}`;
 
@@ -47,9 +57,34 @@ export function newOrderId(date, session, uid) {
   return `${date}_${session}_${uid}_${Math.random().toString(36).slice(2, 10).padEnd(6, "0")}`;
 }
 
-export function orderDisplayName(order) {
-  if (!order) return "";
-  return order.guestName ? `${order.guestName} (Guest of ${order.userName})` : order.userName;
+/**
+ * Splits an order's items by who they are for: the person first, then each
+ * guest (by name, in the order they were added). Unnamed guests share one group.
+ *   [{ key: "me" | "guest:<name>", isGuest, guestName, items }]
+ */
+export function groupItems(order) {
+  const groups = new Map();
+  for (const it of order?.items ?? []) {
+    const key = it.isGuest ? `guest:${it.guestName.toLowerCase()}` : "me";
+    const g = groups.get(key) ?? { key, isGuest: it.isGuest, guestName: it.isGuest ? it.guestName : "", items: [] };
+    g.items.push(it);
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => Number(a.isGuest) - Number(b.isGuest));
+}
+
+/** Cups (drink quantities) for the person vs. their guests: { staff, guests }. */
+export function cupSplit(orders) {
+  let staff = 0;
+  let guests = 0;
+  for (const o of orders) {
+    for (const it of o.items) {
+      if (it.kind !== "drink") continue;
+      if (it.isGuest) guests += it.qty;
+      else staff += it.qty;
+    }
+  }
+  return { staff, guests };
 }
 
 /** Total number of cups and snacks in an order. */
@@ -88,12 +123,18 @@ function extrasSnapOf(rawList, ids) {
   });
 }
 
-/** "drink|milkTea|less|ginger,strong": items with the same signature are merged into one line. */
+/**
+ * "drink|milkTea|less|ginger,strong|me": items with the same signature are
+ * merged into one line. Who it is for is part of it, so a guest's tea never
+ * merges into the person's own.
+ */
 export function itemSignature(item) {
-  return [item.kind, item.id, item.sugar ?? "", [...(item.extras ?? [])].sort().join(",")].join("|");
+  const who = item.isGuest ? `guest:${String(item.guestName ?? "").toLowerCase()}` : "me";
+  return [item.kind, item.id, item.sugar ?? "", [...(item.extras ?? [])].sort().join(","), who].join("|");
 }
 
-export function normalizeItem(raw) {
+/** legacyGuest: the order-level guestName of an order saved before v4.2. */
+export function normalizeItem(raw, legacyGuest = "") {
   if (!raw || typeof raw !== "object") return null;
   const kind = ITEM_KINDS.includes(raw.kind) ? raw.kind : null;
   if (!kind || !ID_RE.test(String(raw.id ?? ""))) return null;
@@ -101,6 +142,7 @@ export function normalizeItem(raw) {
   const extras =
     kind === "drink" && Array.isArray(raw.extras) ? [...new Set(raw.extras.filter((x) => ID_RE.test(String(x))))].slice(0, 10) : [];
   const snap = raw.snap && typeof raw.snap === "object" ? raw.snap : {};
+  const isGuest = typeof raw.isGuest === "boolean" ? raw.isGuest : Boolean(legacyGuest);
   const item = {
     key: "",
     kind,
@@ -108,6 +150,8 @@ export function normalizeItem(raw) {
     qty: clampQty(raw.qty),
     sugar,
     extras,
+    isGuest,
+    guestName: isGuest ? cleanName(typeof raw.isGuest === "boolean" ? raw.guestName : legacyGuest) : "",
     snap: {
       ...snapOf(snap, kind, raw.id),
       sugar: kind === "drink" ? sugarSnapOf(snap.sugar, sugar) : null,
@@ -119,10 +163,10 @@ export function normalizeItem(raw) {
 }
 
 /** Normalises and merges duplicate lines (same drink + sugar + extras), keeping the list order. */
-export function normalizeItems(list) {
+export function normalizeItems(list, legacyGuest = "") {
   const out = [];
   for (const raw of Array.isArray(list) ? list : []) {
-    const item = normalizeItem(raw);
+    const item = normalizeItem(raw, legacyGuest);
     if (!item) continue;
     const same = out.find((i) => i.key === item.key);
     if (same) same.qty = clampQty(same.qty + item.qty);
@@ -142,11 +186,12 @@ export function normalizeOrder(raw) {
   if (!DATE_RE.test(date) || !SESSION_IDS.includes(session)) return null;
   if (!raw.id || !raw.uid || !raw.dept) return null;
   const userName = cleanName(raw.userName);
-  const items = normalizeItems(raw.items);
+  const items = normalizeItems(raw.items, cleanName(raw.guestName));
   if (!userName || items.length === 0) return null;
 
   const status = ORDER_STATUSES.includes(raw.status) ? raw.status : "pending";
   const createdAt = Number(raw.createdAt) || Date.now();
+  const receivedAt = status === "served" ? Number(raw.receivedAt) || null : null;
   return {
     id: String(raw.id),
     dept: String(raw.dept),
@@ -154,11 +199,13 @@ export function normalizeOrder(raw) {
     userName,
     date,
     session,
-    guestName: cleanName(raw.guestName),
+    guestName: "", // moved onto the items (see normalizeItem)
     items,
     note: typeof raw.note === "string" ? raw.note.trim().slice(0, NOTE_MAX) : "",
     status,
     servedAt: status === "served" ? Number(raw.servedAt) || null : null,
+    receivedAt,
+    confirmedBy: receivedAt && typeof raw.confirmedBy === "string" ? raw.confirmedBy : null,
     createdAt,
     updatedAt: Number(raw.updatedAt) || createdAt,
   };
@@ -174,10 +221,12 @@ export function orderDoc(o) {
     date: o.date,
     session: o.session,
     guestName: o.guestName,
-    items: o.items.map(({ kind, id, qty, sugar, extras, snap }) => ({ kind, id, qty, sugar, extras, snap })),
+    items: o.items.map(({ kind, id, qty, sugar, extras, isGuest, guestName, snap }) => ({ kind, id, qty, sugar, extras, isGuest, guestName, snap })),
     note: o.note,
     status: o.status,
     servedAt: o.servedAt,
+    receivedAt: o.receivedAt ?? null,
+    confirmedBy: o.confirmedBy ?? null,
     createdAt: o.createdAt,
     updatedAt: o.updatedAt,
   };
@@ -203,7 +252,7 @@ export function sortOrders(orders) {
 /* ------------------------------------------------------------------ */
 
 /** A tray line for a drink, or null if the drink isn't on the menu. */
-export function makeDrinkItem(menu, { drink, sugar, extras = [], qty = 1 }) {
+export function makeDrinkItem(menu, { drink, sugar, extras = [], qty = 1, isGuest = false, guestName = "" }) {
   const d = findItem(menu, "drinks", drink);
   if (!d) return null;
   const s = sugar ? findItem(menu, "sugars", sugar) : null;
@@ -212,6 +261,8 @@ export function makeDrinkItem(menu, { drink, sugar, extras = [], qty = 1 }) {
     kind: "drink",
     id: d.id,
     qty,
+    isGuest,
+    guestName,
     sugar: s?.id ?? "",
     extras: xs.map((x) => x.id),
     snap: {
@@ -224,10 +275,10 @@ export function makeDrinkItem(menu, { drink, sugar, extras = [], qty = 1 }) {
   });
 }
 
-export function makeSnackItem(menu, { snack, qty = 1 }) {
+export function makeSnackItem(menu, { snack, qty = 1, isGuest = false, guestName = "" }) {
   const s = findItem(menu, "snacks", snack);
   if (!s) return null;
-  return normalizeItem({ kind: "snack", id: s.id, qty, snap: { ...labelOf(s), icon: s.icon } });
+  return normalizeItem({ kind: "snack", id: s.id, qty, isGuest, guestName, snap: { ...labelOf(s), icon: s.icon } });
 }
 
 /** Adds a line to the tray, merging with an identical line. */
@@ -243,7 +294,7 @@ export const setItemQty = (items, key, qty) => items.map((i) => (i.key === key ?
 export const removeItem = (items, key) => items.filter((i) => i.key !== key);
 
 /** The order to save from the tray. Keeps id and createdAt when editing a pending order. */
-export function buildOrder({ dept, user, date, session, guestName = "", items, note = "", existing = null }) {
+export function buildOrder({ dept, user, date, session, items, note = "", existing = null }) {
   const now = Date.now();
   return normalizeOrder({
     id: existing?.id ?? newOrderId(date, session, user.uid),
@@ -252,11 +303,12 @@ export function buildOrder({ dept, user, date, session, guestName = "", items, n
     userName: cleanName(user.displayName),
     date,
     session,
-    guestName: cleanName(guestName),
     items,
     note,
     status: "pending",
     servedAt: null,
+    receivedAt: null,
+    confirmedBy: null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   });
@@ -279,14 +331,14 @@ export function reorderItems(order, menu) {
       const sugars = activeItems(menu, "sugars");
       const sugar = sugars.some((s) => s.id === it.sugar) ? it.sugar : sugars[0]?.id ?? "";
       const extras = it.extras.filter((id) => activeItems(menu, "extras").some((x) => x.id === id));
-      const next = makeDrinkItem(menu, { drink: it.id, sugar, extras, qty: it.qty });
+      const next = makeDrinkItem(menu, { drink: it.id, sugar, extras, qty: it.qty, isGuest: it.isGuest, guestName: it.guestName });
       items = addItem(items, next);
     } else {
       if (!activeItems(menu, "snacks").some((s) => s.id === it.id)) {
         skipped.push(it);
         continue;
       }
-      const next = makeSnackItem(menu, { snack: it.id, qty: it.qty });
+      const next = makeSnackItem(menu, { snack: it.id, qty: it.qty, isGuest: it.isGuest, guestName: it.guestName });
       items = addItem(items, next);
     }
   }
@@ -360,14 +412,18 @@ export function summarize(orders, menu) {
     .map((g) => ({ ...g, extras: [...g.extras.entries()].map(([id, e]) => ({ id, ...e })) }))
     .sort((a, b) => indexIn("drinks", a.drink) - indexIn("drinks", b.drink) || indexIn("sugars", a.sugar) - indexIn("sugars", b.sugar));
 
+  const split = cupSplit(pending);
   return {
     batches,
+    pendingStaffCups: split.staff,
+    pendingGuestCups: split.guests,
     drinkTotals: [...drinkTotals.values()].sort((a, b) => indexIn("drinks", a.id) - indexIn("drinks", b.id)),
     snackTotals: [...snackTotals.values()].sort((a, b) => indexIn("snacks", a.id) - indexIn("snacks", b.id)),
     pendingCups: cups,
     pendingSnacks: snacks,
     pendingCount: pending.length,
     servedCount: orders.length - pending.length,
+    receivedCount: orders.filter(isReceived).length,
     total: orders.length,
   };
 }
@@ -409,10 +465,12 @@ export function orderStats(orders) {
   let cups = 0;
   let snackCount = 0;
   let served = 0;
+  let received = 0;
 
   for (const o of orders) {
     people.add(o.uid);
     if (isServed(o)) served += 1;
+    if (isReceived(o)) received += 1;
     const d = byDept.get(o.dept) ?? { dept: o.dept, orders: 0, cups: 0, snacks: 0, pending: 0 };
     d.orders += 1;
     if (!isServed(o)) d.pending += 1;
@@ -437,6 +495,8 @@ export function orderStats(orders) {
     orders: orders.length,
     served,
     pending: orders.length - served,
+    received,
+    guestCups: cupSplit(orders).guests,
     cups,
     snackQty: snackCount,
     people: people.size,

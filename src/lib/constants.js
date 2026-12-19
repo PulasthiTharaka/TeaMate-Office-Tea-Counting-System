@@ -482,4 +482,28 @@ export const T = {
   rejectedToast: { en: "Request rejected", si: "ඉල්ලීම ප්‍රතික්ෂේප කළා", ta: "கோரிக்கை நிராகரிக்கப்பட்டது" },
   roleChangeHint: { en: "Switching between Employee and Tea Maker keeps their order history.", si: "භූමිකාව වෙනස් කළත් ඇණවුම් ඉතිහාසය පවතී.", ta: "பங்கை மாற்றினாலும் ஆர்டர் வரலாறு இருக்கும்." },
   roleEmployee: { en: "Employee", si: "සේවකයා", ta: "ஊழியர்" },
+
+  // v4.2: personal vs. guest items, and "Confirm Received"
+  myOrder: { en: "My Order", si: "මගේ ඇණවුම", ta: "எனது ஆர்டர்" },
+  guestBadge: { en: "Guest", si: "අමුත්තා", ta: "விருந்தினர்" },
+  guestsLabel: { en: "Guests", si: "අමුත්තන්", ta: "விருந்தினர்கள்" },
+  staffLabel: { en: "Staff", si: "කාර්ය මණ්ඩලය", ta: "ஊழியர்" },
+  trayFor: { en: "Adding items for", si: "අයිතම එක් කරන්නේ", ta: "பொருட்களைச் சேர்ப்பது" },
+  confirmReceived: { en: "Confirm Received", si: "මට ලැබුණා", ta: "பெற்றுக்கொண்டேன்" },
+  received: { en: "Received ✓", si: "ලැබුණා ✓", ta: "பெறப்பட்டது ✓" },
+  receivedByEmployee: { en: "Received by employee ✓", si: "සේවකයාට ලැබුණා ✓", ta: "ஊழியர் பெற்றுக்கொண்டார் ✓" },
+  awaitingConfirm: { en: "Awaiting confirmation", si: "තහවුරු කිරීම බලාපොරොත්තුවෙන්", ta: "உறுதிப்படுத்தலுக்குக் காத்திருக்கிறது" },
+  markReceived: { en: "Mark order as received", si: "ඇණවුම ලැබුණු බව සලකුණු කරන්න", ta: "ஆர்டர் பெறப்பட்டதாகக் குறிக்கவும்" },
+  servedConfirmHint: {
+    en: "Your order has been served. Tap below once you have it.",
+    si: "ඔබේ ඇණවුම පිළිගන්වා ඇත. ලැබුණු පසු පහත ඔබන්න.",
+    ta: "உங்கள் ஆர்டர் வழங்கப்பட்டது. பெற்றதும் கீழே தட்டவும்.",
+  },
+  receivedToast: { en: "Thanks! Marked as received", si: "ස්තුතියි! ලැබුණු බව සටහන් විය", ta: "நன்றி! பெறப்பட்டதாகக் குறிக்கப்பட்டது" },
+  receivedCount: { en: "Received", si: "ලැබුණු", ta: "பெறப்பட்டவை" },
+  servedAwaiting: {
+    en: "Served · awaiting confirmation",
+    si: "පිළිගැන්වූවා · තහවුරු කිරීම බලාපොරොත්තුවෙන්",
+    ta: "வழங்கப்பட்டது · உறுதிப்படுத்தலுக்குக் காத்திருக்கிறது",
+  },
 };

@@ -56,6 +56,7 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 | Departments | All | The ones the admin assigns (one or more; switch in the header) | Exactly one |
 | Order tea (self and guests) | – | – | ✅ |
 | Edit / cancel own **pending** orders | – | – | ✅ |
+| **Confirm Received** on own served orders | – | – | ✅ |
 | Live kitchen board, Mark Served / Undo, delete | ✅ (via rules) | ✅ their departments | – |
 | Notify Tea Ready 🔔, Reset Session | ✅ (via rules) | ✅ their departments | – |
 | Menu & items CRUD | ✅ (via rules) | ✅ per department | – |
@@ -71,13 +72,14 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 - **Multi-item orders with quantities.** Tap a drink, choose the sugar level and quick preferences (*Extra Ginger, Strong, Less Milk*), set the quantity with the `− 1 +` stepper (1–10) and **Add to order**. Snacks work the same. One order can hold *1× Milk Tea (Less Sugar) + 1× Coffee (No Sugar) + 2× Wade*. Identical lines merge automatically.
 - **Edit until served.** While the tea maker hasn't served it, change quantities, add or remove items, or cancel. Adding more items later in the session adds them to your pending order.
 - **Served = locked.** Once served, the order can't be changed or cancelled (in the UI, the service layer and the security rules). You can still send a new order in the same session.
-- **Guest orders.** Switch to *For a guest*, enter the name, and the order shows as *Mr. Silva (Guest of Kasun Perera)*.
+- **Your order and your guests', kept apart.** Switch to *Order for a Guest* (name optional, e.g. *Kamal*, *Mr. Silva*, *Client*) before adding a drink or snack; every item remembers who it is for. One order can hold *1× Milk Tea* for you plus drinks for five guests: your items show under **My Order (Kasun Perera)** with no Guest badge, and each guest gets their own block, *[Guest] Kamal (by Kasun Perera)*.
+- **Confirm Received.** When the tea maker marks your order served, a **Confirm Received / මට ලැබුණා / பெற்றுக்கொண்டேன்** button appears on your order (and in My History). Tap it and the order shows **Received ✓ 10:42**, on your screen and the kitchen's.
 - **My History.** Every past order, grouped by date and session (Morning / Evening), with exact items, quantities, sugar levels, snacks, guests and status. **Reorder same** copies a past favourite into today's tray (items no longer on the menu are skipped).
-- **Live status and Tea is ready.** *Pending → Ready — come collect → Served & Locked*, plus a banner and chime when the tea maker taps 🔔.
+- **Live status and Tea is ready.** *Pending → Ready — come collect → Served · awaiting confirmation → Received ✓*, plus a banner and chime when the tea maker taps 🔔.
 
 ### Tea makers: the kitchen board
-- **Batch summary with real quantities.** Pending items are summed by drink + sugar level across every order: *"14× Milk Tea · Normal Sugar · 6× Extra Ginger"*, with drink totals, snack totals and the total cups to make.
-- **Order cards** with each person's items, *Mark Served* / *Undo* and a two-tap delete; filter by *To serve / Served / All*.
+- **Batch summary with real quantities.** Pending items are summed by drink + sugar level across every order: *"14× Milk Tea · Normal Sugar · 6× Extra Ginger"*, with drink totals, snack totals and the total cups to make, split into staff and guests (*Total: 6 cups · 1 Staff · 5 Guests*).
+- **Order cards** with each person's own items and their guests' items in separate, badged blocks, *Mark Served* / *Undo* and a two-tap delete; filter by *To serve / Served / All*. Served cards show **Served · awaiting confirmation** until the employee confirms, then **Received by employee ✓** with the time. *Undo* clears the confirmation too.
 - **🔔 Notify Tea Ready** (banner + chime on every open device in the department) and **Reset Session**.
 - **Menu & Items per department.** Drinks, sugar levels, quick preferences and snacks: add, edit, delete, reorder, trilingual names, icons and colours, In stock / Out of stock. Each department has its own menu.
 - **Department history** for the last 30 days, and a department switcher for tea makers who serve several departments.
@@ -166,12 +168,13 @@ An **order**:
 | --- | --- | --- |
 | `id`, `dept`, `uid` | string | Document id, department, who placed it |
 | `userName` | string | Their display name |
-| `guestName` | string | Empty, or the guest's name |
+| `guestName` | string | Always empty since v4.2 (older orders: the guest the whole order was for; the app moves it onto the items) |
 | `date`, `session` | string | Local `YYYY-MM-DD`; `morning` or `evening` |
-| `items` | list (1–20) | `{ kind: drink \| snack, id, qty (1–10), sugar, extras[], snap }`. `snap` keeps names/icons so old orders read correctly after menu changes. |
+| `items` | list (1–20) | `{ kind: drink \| snack, id, qty (1–10), sugar, extras[], isGuest, guestName, snap }`. `isGuest`/`guestName` say who the item is for. `snap` keeps names/icons so old orders read correctly after menu changes. |
 | `note` | string | Max 120 characters |
 | `status` | string | `pending` or `served` |
 | `servedAt`, `createdAt`, `updatedAt` | number | Epoch milliseconds |
+| `receivedAt`, `confirmedBy` | number, string | Set when the employee taps *Confirm Received* (served orders only); `null` otherwise |
 
 **Usernames** are Firebase Authentication Email/Password accounts with the address `username@<project-id>.firebaseapp.com`. Nothing is ever emailed; it is just how Firebase stores a username + password.
 
@@ -181,7 +184,7 @@ An **order**:
 - **Setup can happen once.** `config/setup` and the first admin profile are written together and only while no admin exists.
 - **No self-promotion.** Self sign-up can only create an active `staff` profile, or a `teamaker` profile that is **inactive and pending**, for one open department, with the username the account actually signs in with; nobody can approve or re-activate themselves. Only the admin creates accounts for others, approves requests, and switches roles (only between `staff` and `teamaker`). Usernames never change, nobody becomes admin this way, and the admin can't disable or delete themselves.
 - **Department isolation.** Staff read their own orders only; tea makers read and manage only their assigned departments; menus and tea-ready flags are visible to department members.
-- **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status` and `servedAt` (Mark Served / Undo) or delete.
+- **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status` and `servedAt` (Mark Served / Undo, which may also clear the receipt) or delete. The owner of a **served** order may set only `receivedAt` and `confirmedBy` (= themself), once; items, quantities and status stay untouched. A pending order can never carry a receipt.
 - **Everything else is closed**, including the TeaMate v3 collections (`orders`, `config/menu`, `kitchenDevices`).
 
 > **Limits worth knowing.** The rules can't look inside the `items` list, so a hand-crafted request could store an odd item name in your own order (it can't touch anyone else's data). Removing an account deletes its TeaMate profile; the Firebase login stays in *Authentication → Users* until you delete it there (deleting other users needs the Admin SDK). Password resets also happen there.
@@ -267,8 +270,8 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 ## Testing
 
 ```bash
-npm test            # 17 logic tests: tray merging & quantities, batch sums, reorder, history, stats, users & access, Sri Lanka time
-npm run test:rules  # 12 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling
+npm test            # 20 logic tests: tray merging & quantities, guest items, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
+npm run test:rules  # 13 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received
 ```
 
 `test:rules` uses the demo project `demo-teamate` and never touches a real Firebase project. If Java can't start the emulator on Windows (*"Unable to establish loopback connection"*), point it at a short folder first:

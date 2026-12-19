@@ -15,6 +15,7 @@ import {
   Hourglass,
   BarChart3,
   Check,
+  CircleCheck,
 } from "lucide-react";
 import Bi from "./Bi.jsx";
 import Modal from "./Modal.jsx";
@@ -145,12 +146,13 @@ function Overview({ departments }) {
         <Loading />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <StatTile icon={Coffee} label={T.statCups} value={stats.cups} accent />
             <StatTile icon={ClipboardList} label={T.statOrders} value={stats.orders} />
             <StatTile icon={Cookie} label={T.statSnacks} value={stats.snackQty} />
             <StatTile icon={UserRound} label={T.statPeople} value={stats.people} />
             <StatTile icon={Hourglass} label={T.statPending} value={stats.pending} />
+            <StatTile icon={CircleCheck} label={T.receivedCount} value={stats.received} />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-3">

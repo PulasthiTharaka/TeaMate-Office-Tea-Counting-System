@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Check, Trash2, Undo2, Clock, Lock } from "lucide-react";
 import Bi from "./Bi.jsx";
-import { OrderItems, OrderOwner } from "./OrderItems.jsx";
+import { OrderItems, OrderOwner, StatusPill } from "./OrderItems.jsx";
 import { cx } from "./ui.jsx";
 import { T } from "../lib/constants.js";
-import { isServed, itemCount } from "../lib/orders.js";
+import { isReceived, isServed, itemCount } from "../lib/orders.js";
 import { LOCALES, tr, useLang } from "../lib/i18n.js";
 import { formatClock } from "../lib/time.js";
 
@@ -13,6 +13,7 @@ export default function OrderCard({ order, onToggleServed, onDelete }) {
   const lang = useLang();
   const [armed, setArmed] = useState(false);
   const served = isServed(order);
+  const received = isReceived(order);
 
   useEffect(() => {
     if (!armed) return;
@@ -24,13 +25,16 @@ export default function OrderCard({ order, onToggleServed, onDelete }) {
     <article
       className={cx(
         "flex min-w-0 flex-col overflow-hidden rounded-3xl border bg-white shadow-sm transition",
-        served ? "border-emerald-200 opacity-70" : "border-stone-200/80 shadow-stone-900/5"
+        received ? "border-emerald-300 opacity-70" : served ? "border-emerald-200" : "border-stone-200/80 shadow-stone-900/5"
       )}
     >
       <div className="flex items-start gap-3 border-b border-stone-100 px-4 py-3">
-        <p className={cx("min-w-0 flex-1 text-lg font-black leading-tight text-stone-900", served && "line-through decoration-2")}>
-          <OrderOwner order={order} />
-        </p>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className={cx("text-lg font-black leading-tight text-stone-900", received && "line-through decoration-2")}>
+            <OrderOwner order={order} />
+          </p>
+          {served && <StatusPill order={order} kitchen />}
+        </div>
         <span className="flex shrink-0 flex-col items-end gap-1 text-xs font-semibold text-stone-400">
           <span className="flex items-center gap-1">
             <Clock className="h-3.5 w-3.5" />

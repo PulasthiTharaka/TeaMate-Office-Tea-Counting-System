@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { History, RotateCcw, CalendarDays } from "lucide-react";
+import { History, RotateCcw, CalendarDays, CircleCheck } from "lucide-react";
 import Bi from "./Bi.jsx";
 import { OrderItems, OrderOwner, StatusPill } from "./OrderItems.jsx";
 import { Button, Card, EmptyState, Loading } from "./ui.jsx";
 import { SESSIONS, T } from "../lib/constants.js";
-import { groupHistory, itemCount } from "../lib/orders.js";
+import { groupHistory, isReceived, isServed, itemCount } from "../lib/orders.js";
 import { LOCALES, tr, useLang } from "../lib/i18n.js";
 import { formatClock, localDateKey } from "../lib/time.js";
 
@@ -18,9 +18,10 @@ function dayLabel(date, lang) {
 
 /**
  * Orders grouped by date (newest first) and session.
- * showOwner: list who ordered (department history); onReorder: show "Reorder same".
+ * showOwner: list who ordered (department history); onReorder: show "Reorder same";
+ * onConfirm: show "Confirm Received" on served orders not yet confirmed (the employee's own history).
  */
-export default function HistoryList({ orders, showOwner = false, onReorder, title = T.tabHistory, emptyBody = T.noHistory }) {
+export default function HistoryList({ orders, showOwner = false, onReorder, onConfirm, title = T.tabHistory, emptyBody = T.noHistory }) {
   const lang = useLang();
   const [days, setDays] = useState(PAGE_DAYS);
   const groups = useMemo(() => (orders ? groupHistory(orders) : []), [orders]);
@@ -52,16 +53,21 @@ export default function HistoryList({ orders, showOwner = false, onReorder, titl
                   {list.map((o) => (
                     <li key={o.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
                       <div className="min-w-0 flex-1 space-y-2">
-                        {(showOwner || o.guestName) && (
+                        {showOwner && (
                           <p className="text-sm font-black text-stone-900">
                             <OrderOwner order={o} />
                           </p>
                         )}
-                        <OrderItems order={o} />
+                        <OrderItems order={o} mine={!showOwner} />
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                        <StatusPill order={o} />
-                        <span className="text-xs font-semibold text-stone-400">{formatClock(o.servedAt || o.updatedAt, LOCALES[lang])}</span>
+                        <StatusPill order={o} kitchen={showOwner} />
+                        {!isReceived(o) && <span className="text-xs font-semibold text-stone-400">{formatClock(o.servedAt || o.updatedAt, LOCALES[lang])}</span>}
+                        {onConfirm && isServed(o) && !isReceived(o) && (
+                          <Button variant="success" size="sm" icon={CircleCheck} onClick={() => onConfirm(o)} aria-label={T.markReceived.en}>
+                            <Bi t={T.confirmReceived} inline subClassName="hidden" />
+                          </Button>
+                        )}
                         {onReorder && (
                           <Button variant="ghost" size="sm" icon={RotateCcw} onClick={() => onReorder(o)} className="ml-auto sm:ml-0">
                             <Bi t={T.reorderSame} inline subClassName="hidden" />

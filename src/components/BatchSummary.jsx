@@ -1,4 +1,4 @@
-import { Flame, PartyPopper } from "lucide-react";
+import { Flame, PartyPopper, User, UserPlus } from "lucide-react";
 import Bi from "./Bi.jsx";
 import { T, TONES } from "../lib/constants.js";
 import { iconFor } from "../lib/menu.js";
@@ -7,7 +7,7 @@ import { sub, tr, useLang } from "../lib/i18n.js";
 /** "Make 14× Milk Tea (Normal)" style batches (summed quantities) plus drink and snack totals, pending orders only. */
 export default function BatchSummary({ summary }) {
   const lang = useLang();
-  const { batches, drinkTotals, snackTotals, pendingCount, pendingCups } = summary;
+  const { batches, drinkTotals, snackTotals, pendingCount, pendingCups, pendingStaffCups, pendingGuestCups } = summary;
 
   return (
     <section className="overflow-hidden rounded-3xl border border-stone-200/80 bg-white shadow-sm shadow-stone-900/5">
@@ -21,6 +21,25 @@ export default function BatchSummary({ summary }) {
           <span className="text-[11px] font-extrabold">{tr(T.statCups, lang)}</span>
         </span>
       </div>
+
+      {pendingCups > 0 && (
+        <p
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-5 py-2 text-sm font-extrabold text-stone-800"
+          data-testid="cup-split"
+        >
+          <span>
+            {tr(T.totalOrders, lang)}: <span className="tabular-nums">{pendingCups}</span> {tr(T.cups, lang)}
+          </span>
+          <span className="flex items-center gap-1 text-stone-600">
+            <User className="h-4 w-4 text-amber-700" />
+            <span className="tabular-nums">{pendingStaffCups}</span> {tr(T.staffLabel, lang)}
+          </span>
+          <span className="flex items-center gap-1 text-violet-800">
+            <UserPlus className="h-4 w-4" />
+            <span className="tabular-nums">{pendingGuestCups}</span> {tr(T.guestsLabel, lang)}
+          </span>
+        </p>
+      )}
 
       {pendingCount === 0 ? (
         <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-stone-500">

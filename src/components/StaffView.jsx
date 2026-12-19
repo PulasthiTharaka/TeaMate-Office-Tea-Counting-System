@@ -17,12 +17,13 @@ import {
   Coffee,
   Cookie,
   CircleOff,
+  CircleCheck,
 } from "lucide-react";
 import Bi from "./Bi.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import TeaReadyBanner from "./TeaReadyBanner.jsx";
 import HistoryList from "./HistoryList.jsx";
-import { OrderItems, OrderOwner, StatusPill } from "./OrderItems.jsx";
+import { GuestPill, OrderItems, StatusPill, byName } from "./OrderItems.jsx";
 import { Button, Card, CardHeader, ErrorNote, QtyStepper, Tabs, cx } from "./ui.jsx";
 import { T, TONES, NOTE_MAX, NAME_MAX, ITEMS_MAX } from "../lib/constants.js";
 import { activeItems, iconFor } from "../lib/menu.js";
@@ -30,11 +31,13 @@ import {
   addItem,
   buildOrder,
   cleanName,
+  groupItems,
+  isReceived,
   isServed,
-  isValidName,
   itemCount,
   makeDrinkItem,
   makeSnackItem,
+  normalizeItem,
   removeItem,
   reorderItems,
   setItemQty,
@@ -42,7 +45,7 @@ import {
 import { tr, useLang } from "../lib/i18n.js";
 import { cutoffInfo } from "../lib/time.js";
 import { useMyOrders } from "../hooks/useData.js";
-import { OrderLockedError, cancelOrder, saveOrder } from "../services/orderService.js";
+import { OrderLockedError, cancelOrder, confirmReceived, saveOrder } from "../services/orderService.js";
 
 function SugarCubes({ level, active }) {
   return (
@@ -231,15 +234,17 @@ function SnackPicker({ menu, onAdd, disabled }) {
 /* Tray (cart)                                                         */
 /* ------------------------------------------------------------------ */
 
-function Tray({ items, note, onNote, onQty, onRemove, guest, editing, mergeInto, hint, error, onSend, onStopEditing, busy }) {
+function Tray({ items, userName, note, onNote, onQty, onRemove, editing, mergeInto, hint, error, onSend, onStopEditing, busy }) {
   const lang = useLang();
   const count = items.reduce((n, i) => n + i.qty, 0);
+  const groups = groupItems({ items });
+  const headed = groups.some((g) => g.isGuest);
   return (
     <Card className="overflow-hidden">
       <div className="flex items-center gap-3 bg-stone-900 px-4 py-3 text-amber-50 sm:px-5">
         <ShoppingBag className="h-5 w-5 shrink-0 text-amber-400" />
         <h2 className="min-w-0 flex-1 text-base font-black">
-          <Bi t={guest ? T.guestTray : T.yourTray} subClassName="text-amber-200/80" />
+          <Bi t={T.yourTray} subClassName="text-amber-200/80" />
         </h2>
         <span className="rounded-full bg-amber-400 px-2.5 py-0.5 text-sm font-black tabular-nums text-stone-950">{count}</span>
       </div>
@@ -263,8 +268,23 @@ function Tray({ items, note, onNote, onQty, onRemove, guest, editing, mergeInto,
             <Bi t={T.trayEmpty} className="items-center" />
           </p>
         ) : (
+          <div className="space-y-3">
+          {groups.map((g) => (
+          <section key={g.key} data-group={g.isGuest ? "guest" : "me"} className={cx(headed && g.isGuest && "rounded-2xl border border-violet-100 bg-violet-50/40 px-2.5 pt-2")}>
+            {headed &&
+              (g.isGuest ? (
+                <p className="flex flex-wrap items-center gap-1.5 text-xs font-black text-stone-700">
+                  <GuestPill />
+                  {g.guestName} <span className="font-semibold text-stone-500">({tr(byName(userName), lang)})</span>
+                </p>
+              ) : (
+                <p className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-stone-500">
+                  <User className="h-3.5 w-3.5 text-amber-600" />
+                  {tr(T.myOrder, lang)} ({userName})
+                </p>
+              ))}
           <ul className="divide-y divide-stone-100">
-            {items.map((it) => {
+            {g.items.map((it) => {
               const Icon = iconFor(it.snap.icon, it.kind === "drink" ? "cup" : "cookie");
               const tone = it.kind === "drink" ? TONES[it.snap.tone] ?? TONES.amber : null;
               const details = [it.snap.sugar && tr(it.snap.sugar, lang), ...it.snap.extras.map((x) => tr(x, lang))].filter(Boolean).join(" · ");
@@ -292,6 +312,9 @@ function Tray({ items, note, onNote, onQty, onRemove, guest, editing, mergeInto,
               );
             })}
           </ul>
+          </section>
+          ))}
+          </div>
         )}
 
         <input
@@ -343,9 +366,9 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
 
   const target = guest ? cleanName(guestName) : "";
   const editing = editingId ? sessionOrders.find((o) => o.id === editingId) ?? null : null;
-  const sameTarget = sessionOrders.filter((o) => o.guestName.toLowerCase() === target.toLowerCase());
-  const mergeInto = !editing ? sameTarget.find((o) => !isServed(o)) ?? null : null;
-  const hadServed = !editing && !mergeInto && sameTarget.some(isServed);
+  // One pending order per person per session: personal and guest items travel together, each item tagged.
+  const mergeInto = !editing ? sessionOrders.find((o) => !isServed(o)) ?? null : null;
+  const hadServed = !editing && !mergeInto && sessionOrders.some(isServed);
   const cutoff = cutoffInfo(session, new Date(now));
   const pendingHere = sessionOrders.filter((o) => !isServed(o)).length;
 
@@ -359,16 +382,18 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
     setError(null);
   };
 
-  const add = (item) => {
+  /** Tags the picked item with who it is for right now (me, or the guest typed above) and adds it to the tray. */
+  const add = (picked) => {
+    const item = picked && normalizeItem({ ...picked, isGuest: guest, guestName: guest ? target : "" });
     if (!item) return setError(T.itemUnavailable);
     setError(null);
     setItems((list) => addItem(list, item));
-    onToast({ type: "success", ...T.added, detail: `${item.qty}× ${tr(item.snap, lang)}` });
+    const who = guest ? ` → ${target || tr(T.guestBadge, lang)}` : "";
+    onToast({ type: "success", ...T.added, detail: `${item.qty}× ${tr(item.snap, lang)}${who}` });
   };
 
   const send = () => {
     if (items.length === 0) return setError(T.errTrayEmpty);
-    if (guest && !isValidName(guestName)) return setError(T.errGuestName);
     if (editing && isServed(editing)) return setError(T.alreadyServed);
 
     const base = editing ?? mergeInto;
@@ -378,7 +403,6 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
       user: profile,
       date,
       session,
-      guestName: editing ? editing.guestName : target,
       items: finalItems,
       note: note.trim() || base?.note || "",
       existing: base,
@@ -393,8 +417,6 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
     if (isServed(o)) return;
     setItems(o.items);
     setNote(o.note);
-    setGuest(Boolean(o.guestName));
-    setGuestName(o.guestName);
     setEditingId(o.id);
     setError(null);
     setTab("order");
@@ -413,13 +435,17 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
   const reorder = (o) => {
     const { items: next, skipped } = reorderItems(o, menu);
     setEditingId(null);
-    setGuest(Boolean(o.guestName));
-    setGuestName(o.guestName);
     setItems(next);
     setNote(o.note);
     setTab("order");
     onToast({ type: skipped.length ? "info" : "success", ...(skipped.length ? T.reorderSkipped : T.reorderAdded) });
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const confirm = (o) => {
+    if (!isServed(o) || isReceived(o)) return;
+    confirmReceived(o, profile.uid).catch((err) => onToast({ type: "error", ...T.errSave, detail: err.message }));
+    onToast({ type: "success", ...T.receivedToast });
   };
 
   return (
@@ -434,7 +460,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
       />
 
       {tab === "history" ? (
-        <HistoryList orders={myOrders} onReorder={reorder} />
+        <HistoryList orders={myOrders} onReorder={reorder} onConfirm={confirm} />
       ) : (
         <div className="space-y-4">
           {teaReady.visible && <TeaReadyBanner readyAt={teaReady.readyAt} onDismiss={teaReady.dismiss} />}
@@ -452,15 +478,21 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
               <ul className="divide-y divide-stone-100 border-t border-stone-100">
                 {sessionOrders.map((o) => {
                   const served = isServed(o);
+                  const awaiting = served && !isReceived(o);
                   return (
-                    <li key={o.id} className={cx("flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:px-5", editingId === o.id && "bg-sky-50/60")}>
+                    <li key={o.id} data-order={o.id} className={cx("flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:px-5", editingId === o.id && "bg-sky-50/60", awaiting && "bg-emerald-50/50")}>
                       <div className="min-w-0 flex-1 space-y-2">
-                        {o.guestName && (
-                          <p className="text-sm font-black text-stone-900">
-                            <OrderOwner order={o} />
-                          </p>
+                        {awaiting && (
+                          <div className="space-y-2 rounded-2xl border border-emerald-200 bg-white p-3">
+                            <p className="text-sm font-semibold text-emerald-900">
+                              <Bi t={T.servedConfirmHint} />
+                            </p>
+                            <Button variant="success" size="lg" icon={CircleCheck} onClick={() => confirm(o)} aria-label={T.markReceived.en} className="w-full sm:w-auto">
+                              <Bi t={T.confirmReceived} className="items-start text-left leading-tight" subClassName="text-emerald-100" />
+                            </Button>
+                          </div>
                         )}
-                        <OrderItems order={o} />
+                        <OrderItems order={o} mine />
                       </div>
                       <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                         <StatusPill order={o} readyAt={teaReady.readyAt} />
@@ -494,14 +526,13 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
                 <div className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1" role="radiogroup" aria-label={T.forGuest.en}>
                   {[
                     { id: false, t: T.forMyself, icon: User },
-                    { id: true, t: T.forGuest, icon: UserPlus },
+                    { id: true, t: T.guestToggle, icon: UserPlus },
                   ].map(({ id, t, icon: Icon }) => (
                     <button
                       key={String(id)}
                       type="button"
                       role="radio"
                       aria-checked={guest === id}
-                      disabled={Boolean(editing)}
                       onClick={() => {
                         setGuest(id);
                         setError(null);
@@ -520,14 +551,17 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
                   <div className="mt-3 animate-pop-in">
                     <input
                       value={guestName}
-                      disabled={Boolean(editing)}
                       onChange={(e) => setGuestName(e.target.value)}
                       maxLength={NAME_MAX}
                       placeholder={tr(T.guestName, lang)}
                       className="w-full rounded-xl border-2 border-stone-200 bg-white px-3.5 py-2.5 text-base font-semibold outline-none transition placeholder:text-sm placeholder:font-medium placeholder:text-stone-400 focus:border-amber-500 disabled:opacity-60"
                     />
-                    <p className="mt-1.5 truncate text-xs font-semibold text-stone-500">
-                      → {target || "…"} ({tr(T.guestOf, lang)} {profile.displayName})
+                    <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs font-semibold text-stone-500">
+                      <span className="shrink-0">{tr(T.trayFor, lang)}:</span>
+                      <GuestPill />
+                      <span className="truncate">
+                        {target && `${target} `}({tr(byName(profile.displayName), lang)})
+                      </span>
                     </p>
                   </div>
                 )}
@@ -544,7 +578,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
                 onNote={setNote}
                 onQty={(key, n) => setItems((l) => setItemQty(l, key, n))}
                 onRemove={(key) => setItems((l) => removeItem(l, key))}
-                guest={guest}
+                userName={profile.displayName}
                 editing={Boolean(editing)}
                 mergeInto={mergeInto}
                 hint={mergeInto ? T.addsToPending : hadServed ? T.newOrderHint : null}

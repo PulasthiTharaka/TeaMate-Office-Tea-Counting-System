@@ -5,8 +5,9 @@
  *   departments/{deptId}/sessions/{date}_{session}                { readyAt, readyCount }
  *
  * Who may do what is enforced by firestore.rules: staff create, edit and cancel
- * their own *pending* orders; the department's tea makers (and the admin) mark
- * orders served, delete them, reset a session and send "Tea is ready".
+ * their own *pending* orders and confirm receipt of their own *served* orders;
+ * the department's tea makers (and the admin) mark orders served, delete them,
+ * reset a session and send "Tea is ready".
  *
  * To swap in another backend, re-implement the exported functions; the UI
  * only talks to the services.
@@ -24,6 +25,9 @@ export class OrderLockedError extends Error {
     this.code = "order-locked";
   }
 }
+
+/** Mark Served / Undo. Undo (back to pending) also clears any receipt confirmation. */
+const servedPatch = (served) => ({ status: served ? "served" : "pending", servedAt: served ? Date.now() : null, receivedAt: null, confirmedBy: null });
 
 const KEEP_DAYS = 180; // local mode keeps about six months of history
 
@@ -59,9 +63,13 @@ const local = {
     writeOrders(all.filter((o) => o.id !== order.id));
   },
   async setServed(order, served) {
-    writeOrders(
-      readOrders().map((o) => (o.id === order.id ? { ...o, status: served ? "served" : "pending", servedAt: served ? Date.now() : null } : o))
-    );
+    writeOrders(readOrders().map((o) => (o.id === order.id ? { ...o, ...servedPatch(served) } : o)));
+  },
+  async confirm(order, uid) {
+    const current = readOrders().find((o) => o.id === order.id);
+    if (!isServed(current)) throw new Error("This order hasn't been served yet.");
+    if (current.receivedAt) return;
+    writeOrders(readOrders().map((o) => (o.id === order.id ? { ...o, receivedAt: Date.now(), confirmedBy: uid } : o)));
   },
   async remove(order) {
     writeOrders(readOrders().filter((o) => o.id !== order.id));
@@ -137,9 +145,10 @@ const remote = {
       if (isServed(current?.data())) throw new OrderLockedError();
       await deleteDoc(orderRef(order));
     }),
-  // Touches only status + servedAt: exactly the change firestore.rules allows the tea maker.
-  setServed: (order, served) =>
-    guarded(() => updateDoc(orderRef(order), { status: served ? "served" : "pending", servedAt: served ? Date.now() : null })),
+  // Touches only status, servedAt and the receipt fields: exactly the change firestore.rules allows the tea maker.
+  setServed: (order, served) => guarded(() => updateDoc(orderRef(order), servedPatch(served))),
+  // The employee's "Confirm Received": only receivedAt + confirmedBy, on their own served order.
+  confirm: (order, uid) => guarded(() => updateDoc(orderRef(order), { receivedAt: Date.now(), confirmedBy: uid })),
   remove: (order) => guarded(() => deleteDoc(orderRef(order))),
   reset: (dept, date, session, ids) =>
     guarded(async () => {
@@ -193,6 +202,8 @@ export const saveOrder = (order) => impl.save(order);
 export const cancelOrder = (order) => impl.cancel(order);
 /** Tea maker: mark served (locks the order for the employee) / undo. */
 export const setServed = (order, served) => impl.setServed(order, served);
+/** Employee: "Confirm Received" on their own served order (records receivedAt + confirmedBy). */
+export const confirmReceived = (order, uid) => impl.confirm(order, uid);
 /** Tea maker: delete any order in their department. */
 export const deleteOrder = (order) => impl.remove(order);
 /** Tea maker: deletes the session's orders and its tea-ready flag. */

@@ -168,8 +168,14 @@ test("orders: staff create multi-item orders only for themselves, in their own d
   const o = orderFor(kasun, "it-dept");
   assert.equal(o.items.length, 2);
   await ok(setDoc(orderRef(kasun, o), o));
-  const guest = orderFor(kasun, "it-dept", { guestName: "Mr. Silva" });
-  await ok(setDoc(orderRef(kasun, guest), guest));
+  // Personal and guest items in one order (v4.2), and an old-style guest order (v4.1).
+  const mixed = orderFor(kasun, "it-dept");
+  mixed.items = [...mixed.items, { ...mixed.items[0], isGuest: true, guestName: "Mr. Silva", qty: 5 }];
+  await ok(setDoc(orderRef(kasun, mixed), mixed));
+  const legacy = orderFor(kasun, "it-dept", { guestName: "Mr. Silva" });
+  await ok(setDoc(orderRef(kasun, legacy), legacy));
+  const preReceived = orderFor(kasun, "it-dept", { receivedAt: now, confirmedBy: kasun.uid });
+  await denied(setDoc(orderRef(kasun, preReceived), preReceived)); // a pending order can't carry a receipt
 
   const elsewhere = orderFor(kasun, "sales");
   await denied(setDoc(orderRef(kasun, elsewhere), elsewhere)); // not their department
@@ -207,6 +213,34 @@ test("orders: edit while pending, tea maker serves, then locked for the employee
 
   await ok(updateDoc(orderRef(tm, first), { status: "pending", servedAt: null })); // Undo
   await ok(setDoc(orderRef(nimal, first), { ...first, note: "editable again", updatedAt: now + 4 }));
+});
+
+test("confirm received: only the owner, only once served, only the receipt fields", async () => {
+  const o = orderFor(nimal, "it-dept");
+  await ok(setDoc(orderRef(nimal, o), o));
+  const receipt = { receivedAt: now + 10, confirmedBy: nimal.uid };
+  await denied(updateDoc(orderRef(nimal, o), receipt)); // still pending
+
+  await ok(updateDoc(orderRef(tm, o), { ...served, receivedAt: null, confirmedBy: null }));
+  await denied(updateDoc(orderRef(tm, o), { receivedAt: now, confirmedBy: nimal.uid })); // tea maker can't confirm for them
+  await denied(updateDoc(orderRef(kasun, o), { receivedAt: now, confirmedBy: kasun.uid })); // not their order
+  await denied(updateDoc(orderRef(nimal, o), { receivedAt: now, confirmedBy: kasun.uid })); // must be themself
+  await denied(updateDoc(orderRef(nimal, o), { ...receipt, note: "sneaky" })); // nothing else changes
+  await denied(updateDoc(orderRef(nimal, o), { ...receipt, status: "pending" }));
+  await denied(updateDoc(orderRef(nimal, o), { ...receipt, items: [o.items[0]] }));
+  await ok(updateDoc(orderRef(nimal, o), receipt));
+  await denied(updateDoc(orderRef(nimal, o), { receivedAt: now + 99, confirmedBy: nimal.uid })); // only once
+  assert.equal((await getDoc(orderRef(tm, o))).data().receivedAt, now + 10); // the kitchen sees it
+
+  // Undo on the kitchen side clears the receipt; the order is editable again.
+  await ok(updateDoc(orderRef(tm, o), { status: "pending", servedAt: null, receivedAt: null, confirmedBy: null }));
+  await ok(setDoc(orderRef(nimal, o), { ...o, note: "one more", updatedAt: now + 20 }));
+
+  // A disabled employee can't confirm.
+  await ok(updateDoc(orderRef(tm, o), { ...served, receivedAt: null, confirmedBy: null }));
+  await ok(updateDoc(doc(admin.db, "users", nimal.uid), { active: false, disabledAt: now }));
+  await denied(updateDoc(orderRef(nimal, o), receipt));
+  await ok(updateDoc(doc(admin.db, "users", nimal.uid), { active: true, disabledAt: null }));
 });
 
 test("reading orders: staff see only their own; tea makers see their departments", async () => {

@@ -95,6 +95,7 @@ const BUTTONS = {
   ghost: "border-2 border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50",
   danger: "bg-red-600 text-white shadow-lg shadow-red-600/20 hover:bg-red-700",
   soft: "bg-stone-100 text-stone-700 hover:bg-stone-200",
+  success: "bg-emerald-600 text-white shadow-lg shadow-emerald-600/25 hover:bg-emerald-700",
 };
 
 export function Button({ variant = "primary", size = "md", busy = false, icon: Icon, children, className = "", ...rest }) {

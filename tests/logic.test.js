@@ -18,7 +18,9 @@ import {
   reorderItems,
   groupHistory,
   orderStats,
-  orderDisplayName,
+  groupItems,
+  cupSplit,
+  isReceived,
   itemCount,
   orderDoc,
   dedupeOrders,
@@ -111,16 +113,14 @@ test("tray: identical lines merge, quantities clamp to 1–10, max 20 lines", ()
   assert.equal(many.length, ITEMS_MAX);
 });
 
-test("an order holds several drinks and snacks, for the user or a guest", () => {
+test("an order holds several drinks and snacks", () => {
   const o = order([drink({ qty: 1, sugar: "less" }), makeDrinkItem(menu, { drink: "coffee", sugar: "none" }), snack("wade", 2)]);
   assert.match(o.id, /^2026-12-16_morning_u1_[a-z0-9]{6,12}$/);
   assert.equal(o.items.length, 3);
   assert.equal(itemCount(o), 4);
   assert.equal(o.status, "pending");
-  assert.equal(orderDisplayName(o), "Kasun Perera");
-  const g = order([drink()], { guestName: "Mr. Silva" });
-  assert.equal(orderDisplayName(g), "Mr. Silva (Guest of Kasun Perera)");
-  assert.notEqual(g.id, o.id);
+  assert.ok(o.items.every((i) => i.isGuest === false && i.guestName === ""));
+  assert.notEqual(order([drink()]).id, o.id);
 
   const edited = buildOrder({ dept: "it-dept", user, date: DATE, session: "morning", items: [snack()], existing: o });
   assert.equal(edited.id, o.id);
@@ -139,13 +139,67 @@ test("orders are validated and round-trip through their stored form", () => {
   assert.equal(makeDrinkItem(menu, { drink: "nope" }), null);
 });
 
+test("guest flags live on each item: 1× tea for me + 5 guest drinks stay separate", () => {
+  let items = [];
+  items = addItem(items, drink({ qty: 1 })); // me
+  items = addItem(items, drink({ qty: 1, isGuest: true, guestName: "Kamal" })); // same drink, but a guest's: no merge
+  items = addItem(items, drink({ qty: 2, isGuest: true, guestName: "Mr. Silva" }));
+  items = addItem(items, makeDrinkItem(menu, { drink: "coffee", sugar: "none", qty: 1, isGuest: true, guestName: "Client" }));
+  items = addItem(items, drink({ qty: 1, isGuest: true })); // unnamed guest
+  const o = order(items);
+  assert.equal(o.items.length, 5);
+  assert.equal(o.items.filter((i) => !i.isGuest).length, 1);
+  assert.equal(o.items[0].qty, 1); // personal tea untouched by the guests' identical tea
+
+  const groups = groupItems(o);
+  assert.deepEqual(groups.map((g) => [g.isGuest, g.guestName]), [[false, ""], [true, "Kamal"], [true, "Mr. Silva"], [true, "Client"], [true, ""]]);
+  assert.deepEqual(cupSplit([o]), { staff: 1, guests: 5 });
+  const s = summarize([o], menu);
+  assert.equal(s.pendingCups, 6);
+  assert.equal(s.pendingStaffCups, 1);
+  assert.equal(s.pendingGuestCups, 5);
+
+  // Stored and read back: the flags survive.
+  const back = normalizeOrder(JSON.parse(JSON.stringify(orderDoc(o))));
+  assert.deepEqual(groupItems(back).map((g) => g.items.length), [1, 1, 1, 1, 1]);
+});
+
+test("orders saved before v4.2 (order-level guestName) move the guest onto their items", () => {
+  const legacy = { ...orderDoc(order([drink({ qty: 2 })])), guestName: "Mr. Silva" };
+  for (const it of legacy.items) {
+    delete it.isGuest;
+    delete it.guestName;
+  }
+  delete legacy.receivedAt;
+  delete legacy.confirmedBy;
+  const o = normalizeOrder(legacy);
+  assert.equal(o.guestName, "");
+  assert.deepEqual([o.items[0].isGuest, o.items[0].guestName], [true, "Mr. Silva"]);
+  assert.equal(o.receivedAt, null);
+  const mine = normalizeOrder({ ...legacy, guestName: "" });
+  assert.equal(mine.items[0].isGuest, false);
+});
+
+test("receipt confirmation: only a served order can be received", () => {
+  const o = order([drink()]);
+  assert.equal(isReceived(o), false);
+  assert.equal(normalizeOrder({ ...o, receivedAt: 5, confirmedBy: "u1" }).receivedAt, null); // pending: ignored
+  const served = normalizeOrder({ ...o, status: "served", servedAt: 4 });
+  assert.equal(isReceived(served), false);
+  const got = normalizeOrder({ ...o, status: "served", servedAt: 4, receivedAt: 5, confirmedBy: "u1" });
+  assert.equal(isReceived(got), true);
+  assert.equal(got.confirmedBy, "u1");
+  assert.deepEqual(normalizeOrder(JSON.parse(JSON.stringify(orderDoc(got)))), got);
+  assert.equal(orderStats([o, served, got]).received, 1);
+});
+
 /* ---------------- C. kitchen batch summary ---------------- */
 
 test("batch summary sums quantities of pending orders, grouped by drink + sugar", () => {
   const list = [
     order([drink({ qty: 2, extras: ["ginger"] }), snack("wade", 3)]),
     order([drink({ qty: 1 }), makeDrinkItem(menu, { drink: "coffee", sugar: "less", qty: 2 }), snack("biscuit", 2)], { note: "hot" }),
-    order([drink({ qty: 4, sugar: "none" })], { guestName: "Guest" }),
+    order([drink({ qty: 4, sugar: "none", isGuest: true, guestName: "Guest" })]),
     order([drink({ qty: 5 }), snack("wade", 10)], { status: "served" }), // served: must not count
   ];
   const s = summarize(list, menu);
@@ -153,6 +207,7 @@ test("batch summary sums quantities of pending orders, grouped by drink + sugar"
   assert.equal(s.pendingCount, 3);
   assert.equal(s.servedCount, 1);
   assert.equal(s.pendingCups, 9);
+  assert.deepEqual([s.pendingStaffCups, s.pendingGuestCups], [5, 4]);
   assert.equal(s.pendingSnacks, 5);
   assert.deepEqual(Object.fromEntries(s.batches.map((b) => [b.key, b.count])), { "milkTea|normal": 3, "milkTea|none": 4, "coffee|less": 2 });
   assert.deepEqual(s.batches.map((b) => b.key), ["milkTea|normal", "milkTea|none", "coffee|less"]); // menu order

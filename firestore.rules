@@ -11,7 +11,8 @@ rules_version = '2';
 //   teamaker  their assigned departments: menu, Mark Served / Undo, delete
 //             orders, reset a session, "Tea is ready"
 //   staff     their own department: create, edit and cancel their own orders
-//             while pending (served orders are locked)
+//             while pending (served orders are locked), and "Confirm Received"
+//             on their own served orders
 //
 // A profile with active == false (disabled by the admin, or a tea maker request
 // still awaiting approval) can do nothing except read its own profile.
@@ -195,7 +196,7 @@ service cloud.firestore {
         function validOrder() {
           let o = request.resource.data;
           return o.keys().hasOnly(['id', 'dept', 'uid', 'userName', 'date', 'session', 'guestName', 'items', 'note',
-                                   'status', 'servedAt', 'createdAt', 'updatedAt'])
+                                   'status', 'servedAt', 'receivedAt', 'confirmedBy', 'createdAt', 'updatedAt'])
             && o.keys().hasAll(['id', 'dept', 'uid', 'userName', 'date', 'session', 'items', 'status', 'createdAt', 'updatedAt'])
             && o.id == orderId
             && o.dept == deptId
@@ -208,12 +209,33 @@ service cloud.firestore {
             && o.items is list && o.items.size() >= 1 && o.items.size() <= 20
             && (!('note' in o) || validText(o.note, 0, 120))
             && o.status in ['pending', 'served']
+            && (o.get('receivedAt', null) == null || o.receivedAt is number)
+            && (o.get('confirmedBy', null) == null || o.confirmedBy is string)
+            // Only a served order can carry a receipt confirmation.
+            && (o.status == 'served' || (o.get('receivedAt', null) == null && o.get('confirmedBy', null) == null))
             && o.createdAt is number && o.updatedAt is number;
         }
 
-        // Mark Served / Undo: only status and servedAt change.
+        // Mark Served / Undo: only status and servedAt change, and the receipt fields may only be
+        // cleared (Undo), never set: only the employee confirms receipt.
         function onlyStatusChange() {
-          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'servedAt']);
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'servedAt', 'receivedAt', 'confirmedBy'])
+            && (request.resource.data.get('receivedAt', null) == null
+              || request.resource.data.get('receivedAt', null) == resource.data.get('receivedAt', null))
+            && (request.resource.data.get('confirmedBy', null) == null
+              || request.resource.data.get('confirmedBy', null) == resource.data.get('confirmedBy', null));
+        }
+
+        // "Confirm Received": the owner records receipt of their served order, once.
+        // Nothing else changes: not the items, not the quantities, not the status.
+        function ownerConfirmsReceipt() {
+          return hasProfile()
+            && resource.data.uid == request.auth.uid
+            && resource.data.status == 'served'
+            && resource.data.get('receivedAt', null) == null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['receivedAt', 'confirmedBy'])
+            && request.resource.data.receivedAt is number
+            && request.resource.data.confirmedBy == request.auth.uid;
         }
 
         // Staff see their own orders; the department's tea makers and the admin see all of them.
@@ -235,6 +257,8 @@ service cloud.firestore {
             && request.resource.data.createdAt == resource.data.createdAt)
           // Tea maker / admin: Mark Served or Undo.
           || (canManage(deptId) && onlyStatusChange())
+          // Employee: Confirm Received.
+          || ownerConfirmsReceipt()
         );
 
         // The owner may cancel while pending; tea makers and the admin may delete any order.
