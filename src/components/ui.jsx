@@ -262,7 +262,7 @@ export function ErrorNote({ error }) {
  * Search + filter bar for order lists. Wraps cleanly on phones.
  * selects: [{ id, label: T, value, onChange, options: [{ value, t }] }]
  */
-export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, active, onClear, extra = null, className = "" }) {
+export function FilterBar({ q, onQ, placeholder, selects = [], dates = null, shown, total, active, onClear, extra = null, className = "" }) {
   const lang = useLang();
   return (
     <div className={cx("space-y-2", className)} role="search">
@@ -298,6 +298,33 @@ export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, act
           </select>
         ))}
       </div>
+      {dates && (
+        <div className="flex flex-wrap gap-2" data-testid="date-range">
+          {[
+            { key: "from", t: T.dateFrom, value: dates.from, onChange: dates.onFrom, max: dates.to || dates.max },
+            { key: "to", t: T.dateTo, value: dates.to, onChange: dates.onTo, min: dates.from, max: dates.max },
+          ].map((d) => (
+            <label
+              key={d.key}
+              className={cx(
+                "flex min-w-0 flex-1 basis-full items-center gap-2 rounded-2xl border-2 bg-white py-1 pl-3 pr-1 min-[440px]:basis-[9.5rem] text-sm font-bold text-stone-600 transition focus-within:border-amber-500",
+                d.value ? "border-amber-400 bg-amber-50" : "border-stone-200"
+              )}
+            >
+              <span className="shrink-0">{tr(d.t, lang)}</span>
+              <input
+                type="date"
+                value={d.value}
+                min={d.min || undefined}
+                max={d.max || undefined}
+                onChange={(e) => d.onChange(e.target.value)}
+                data-date={d.key}
+                className="min-w-0 flex-1 bg-transparent py-1 text-sm font-bold text-stone-800 outline-none"
+              />
+            </label>
+          ))}
+        </div>
+      )}
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-stone-500">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span data-testid="filter-count">{fmt(tr(T.showingOf, lang), { n: shown, total })}</span>

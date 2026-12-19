@@ -7,6 +7,11 @@ import { Timer } from "lucide-react";
 import HistoryList from "./HistoryList.jsx";
 import { Card, FilterBar } from "./ui.jsx";
 
+/** From / To pickers for FilterBar, shown while the date filter is "Custom dates". */
+export function datePickers(filters, set, today) {
+  return filters.range === "custom" ? { from: filters.fromDate, to: filters.toDate, onFrom: set("fromDate"), onTo: set("toDate"), max: today } : null;
+}
+
 /** Filter state for an order list: [filters, set(key, value), clear(), active]. */
 export function useOrderFilters(defaults = {}) {
   const base = useMemo(() => ({ ...DEFAULT_FILTERS, ...defaults }), [JSON.stringify(defaults)]);
@@ -47,8 +52,8 @@ export function typeSelect(value, onChange, { personal = false } = {}) {
 }
 
 /** Date range; the first option is the default ("all" for history lists). */
-export function rangeSelect(value, onChange, order = ["all", "today", "7", "30"]) {
-  const t = { today: T.rangeToday, 7: T.rangeLast7, 30: T.rangeLast30, all: T.rangeAll };
+export function rangeSelect(value, onChange, order = ["all", "today", "7", "30", "custom"]) {
+  const t = { today: T.rangeToday, 7: T.rangeLast7, 30: T.rangeLast30, all: T.rangeAll, custom: T.rangeCustom };
   return { id: "range", label: T.filterDate, value, onChange, options: order.map((v) => ({ value: v, t: t[v] })) };
 }
 
@@ -100,6 +105,7 @@ export function FilteredHistory({ orders, today, placeholder, departments = null
           total={orders?.length ?? 0}
           active={active}
           onClear={clear}
+          dates={datePickers(filters, set, today)}
           extra={
             avg !== null && (
               <span data-testid="avg-serve" className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">

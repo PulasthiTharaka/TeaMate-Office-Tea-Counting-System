@@ -48,6 +48,10 @@ function writeOrders(list) {
   const cutoff = localDateKey(oldest);
   writeLocal(LOCAL_KEYS.orders, list.filter((o) => o.date >= cutoff).map(orderDoc));
 }
+/** Local mode only: removes every order on this device (users, departments and menus stay). */
+export function clearLocalOrders() {
+  writeLocal(LOCAL_KEYS.orders, []);
+}
 const readSessions = () => readLocal(LOCAL_KEYS.sessions, {}) ?? {};
 const metaKey = (dept, date, session) => `${dept}_${sessionKey(date, session)}`;
 

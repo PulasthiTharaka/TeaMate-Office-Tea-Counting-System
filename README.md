@@ -81,7 +81,7 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 - **Confirm Received, per group.** When the tea maker marks a group served (yours, or a guest's), that group gets its own **Confirm Received / මට ලැබුණා / பெற்றுக்கொண்டேன்** button in My History, and the My History tab shows a red badge while anything from today is waiting. Tap it and the group shows **Received ✓ 10:42**, on your screen and the kitchen's; the other groups keep their own status.
 - **My History: one home for every placed order.** Today's groups are pinned first (My Order, then each guest) with **Edit / Cancel** while pending, **Confirm Received** once served and **Received ✓** after. Earlier orders follow, grouped by date and session, with exact items, quantities, sugar levels, snacks, guests and status. **Reorder same** copies a past favourite into today's tray (items no longer on the menu are skipped).
 - **Order timeline.** Every group shows when it was placed, served and confirmed, and how long each step took: *Ordered 9:50 · Served 10:00 (10 min) · Confirmed 10:04 (4 min) · Total: 14 min*. Steps appear as the order moves on, and *Undo* removes them again. Orders without a time (older versions) just show what they have.
-- **Search & filters.** Search by item, guest or note; filter by status (*Pending / Served, awaiting confirmation / Received ✓*), type (*Personal / Guest*) and date (*Today / Last 7 days / Last 30 days / All time*). The bar shows *Showing 4 of 12 orders* and a **Clear filters** button.
+- **Search & filters.** Search by item, guest or note; filter by status (*Pending / Served, awaiting confirmation / Received ✓*), type (*Personal / Guest*) and date (*Today / Last 7 days / Last 30 days / All time*, or **Custom dates** with **From / To** pickers: one day, a range, or open-ended "from" or "to"; dates are local calendar days, so an order at 11:55 PM stays on its own day). The bar shows *Showing 4 of 12 orders* and a **Clear filters** button.
 - **Live status and Tea is ready.** *Pending → Ready — come collect → Served · awaiting confirmation → Received ✓*, plus a banner and chime when the tea maker taps 🔔.
 
 ### Tea makers: the kitchen board
@@ -89,10 +89,10 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 - **One card per person, one button per group.** The person's own order and each guest's order are separate, badged groups, each with its own *Mark Served* / *Undo* and two-tap delete, plus **Serve All** when several groups are ready together. **Search** by employee, guest or drink and filter by status (*To serve / Served, awaiting confirmation / Received ✓*) and type (*Staff / Guest*); filters apply per group. A served group shows **Served · awaiting confirmation** until the employee confirms it, then **Received by employee ✓** with the time. *Undo* on one group puts only that group back to pending and clears its confirmation. The batch summary counts only groups still pending. Each group shows its timeline too (*Ordered 0:14 · Served 0:26 (11 min)*), so the kitchen sees what has waited longest.
 - **🔔 Notify Tea Ready** (banner + chime on every open device in the department) and **Reset Session**.
 - **Menu & Items per department.** Drinks, sugar levels, quick preferences and snacks: add, edit, delete, reorder, trilingual names, icons and colours, In stock / Out of stock. Each department has its own menu.
-- **Department history** for the last 30 days, with the same search and filters plus a date range and the **average serve time** of the orders shown (*Avg serve: 6 min*), and a department switcher for tea makers who serve several departments.
+- **Department history** for the last 30 days, with the same search and filters plus a date range (presets or custom From / To) and the **average serve time** of the orders shown (*Avg serve: 6 min*), and a department switcher for tea makers who serve several departments.
 
 ### Admin: departments, people and statistics
-- **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the recent order log (30 days, every department) with search by employee, guest, department, tea maker or drink, and filters by department, status, type and date, plus the **average serve time** (placed → served) of the orders shown.
+- **Overview dashboard.** Today / 7 days / 30 days, all departments or one: cups, orders, snacks, people and pending orders, then ranked bars per department, most popular drinks and snacks, and the recent order log (30 days, every department) with search by employee, guest, department, tea maker or drink, and filters by department, status, type and date (presets or custom From / To), plus the **average serve time** (placed → served) of the orders shown.
 - **Departments.** Create, rename (trilingual), close for sign-up, or delete (removes its menu, orders and history). Each has a code, an invite link and a printable **QR code**.
 - **Users** (*පරිශීලකයින් / பயனர்கள்*). One list of every account, with search and filters by **role**, **department** and **status** (*Active / Disabled / Pending approval*):
   - **Add user:** create an **Employee** (one department) or a **Tea Maker** (one or more departments) with a username and password. The admin stays signed in (a second, in-memory Firebase Auth instance creates the account).
@@ -230,6 +230,8 @@ npm run dev       # http://localhost:5173
 With no Firebase values, TeaMate runs in **local mode**: everything is stored in this browser, and the admin above is created automatically. Sign in as `admin`, create a department and a tea maker, then open the department's invite link to sign up as staff. (Without `VITE_ADMIN_PASSWORD` you get the setup screen instead.)
 
 > Local mode is for demos: data stays in one browser, and the browser tabs share one signed-in account.
+>
+> Local mode starts with no orders. To start over without losing users, departments or menus, sign in as the admin and use **Clear all orders on this device** at the bottom of the Overview.
 
 ### 3. Connect Firebase (shared, real-time)
 
@@ -272,6 +274,14 @@ npm run deploy     # build + deploy Hosting and firestore.rules to the project i
 
 On **Vercel** instead: import the repo, add the `VITE_FIREBASE_*` and `VITE_ADMIN_USERNAME` variables, and add the Vercel domain under *Authentication → Settings → Authorized domains*.
 
+### Clearing test orders on Firebase
+
+Orders live under each department (`departments/{deptId}/orders`), so clear them per department. This removes orders only: users, departments, menus and Auth accounts stay. Check the project id first.
+
+```bash
+firebase firestore:delete departments/it-dept/orders --recursive --project tea-mate-1dac5 --force
+```
+
 ### Upgrading from TeaMate v3
 
 v4 stores data per department, so v3's top-level `orders`, `config/menu`, `config/security` and `kitchenDevices` are no longer used (and the new rules close them). After setup, create your departments; you can delete the old collections in the Firebase Console. In local mode, the first department you create inherits v3's menu from that browser.
@@ -281,7 +291,7 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 ## Testing
 
 ```bash
-npm test            # 24 logic tests: tray merging & quantities, guest items, per-group orders, search & filters, order timeline, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
+npm test            # 26 logic tests: tray merging & quantities, guest items, per-group orders, search & filters, custom dates, order timeline, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
 npm run test:rules  # 14 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received, per-group serve/undo
 ```
 

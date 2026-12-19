@@ -30,6 +30,8 @@ import { plural, tr, useLang } from "../lib/i18n.js";
 import { localDateKey } from "../lib/time.js";
 import { accessBlock, DEPT_ID_RE, deptLink, slugifyDept } from "../lib/users.js";
 import { useDeptOrders, useUsers } from "../hooks/useData.js";
+import { backendMode } from "../services/backend.js";
+import { clearLocalOrders } from "../services/orderService.js";
 import UsersPanel from "./UsersPanel.jsx";
 import { createDepartment, deleteDepartment, updateDepartment, DeptExistsError } from "../services/deptService.js";
 
@@ -397,9 +399,16 @@ function Departments({ departments, users, onToast }) {
 /* ------------------------------------------------------------------ */
 
 export default function AdminView({ profile, departments, onToast }) {
+  const lang = useLang();
   const [tab, setTab] = useState("overview");
   const users = useUsers(true);
   const pending = (users ?? []).filter((u) => accessBlock(u) === "pending").length;
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearOrders = () => {
+    setConfirmClear(false);
+    clearLocalOrders();
+    onToast({ type: "info", ...T.ordersCleared });
+  };
 
   return (
     <div className="space-y-5">
@@ -413,6 +422,22 @@ export default function AdminView({ profile, departments, onToast }) {
         onChange={setTab}
       />
       {tab === "overview" && <Overview departments={departments} users={users} />}
+      {tab === "overview" && backendMode === "local" && (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" icon={Trash2} onClick={() => setConfirmClear(true)} className="!border-red-200 !text-red-600 hover:!bg-red-50">
+            {tr(T.clearLocalOrders, lang)}
+          </Button>
+        </div>
+      )}
+      <ConfirmModal
+        open={confirmClear}
+        title={T.clearLocalOrdersQ}
+        body={T.clearLocalOrdersBody}
+        confirm={T.yesClear}
+        cancel={T.keepIt}
+        onConfirm={clearOrders}
+        onClose={() => setConfirmClear(false)}
+      />
       {tab === "departments" && <Departments departments={departments} users={users} onToast={onToast} />}
       {tab === "users" && <UsersPanel users={users} departments={departments} selfUid={profile.uid} onToast={onToast} />}
     </div>

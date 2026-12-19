@@ -26,7 +26,7 @@ import TeaReadyBanner from "./TeaReadyBanner.jsx";
 import HistoryList from "./HistoryList.jsx";
 import { GuestPill, byName } from "./OrderItems.jsx";
 import { Button, Card, CardHeader, ErrorNote, FilterBar, QtyStepper, Tabs, cx } from "./ui.jsx";
-import { rangeSelect, statusSelect, typeSelect, useOrderFilters } from "./OrderFilters.jsx";
+import { datePickers, rangeSelect, statusSelect, typeSelect, useOrderFilters } from "./OrderFilters.jsx";
 import { filterOrders } from "../lib/filters.js";
 import { T, TONES, NOTE_MAX, NAME_MAX, ITEMS_MAX } from "../lib/constants.js";
 import { activeItems, iconFor } from "../lib/menu.js";
@@ -488,6 +488,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
               total={myOrders?.length ?? 0}
               active={filtering}
               onClear={clearFilters}
+              dates={datePickers(filters, setF, date)}
             />
           </Card>
           {pinned.length > 0 && (

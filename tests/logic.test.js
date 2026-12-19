@@ -446,3 +446,47 @@ test("order timeline: durations, formatting, legacy and skewed timestamps, undo"
   assert.equal(averageServeMs([placed, served, received, legacy, { ...served, servedAt: t0 + 10 * M }]), (6 * M + 6 * M + 10 * M) / 3);
   assert.equal(averageServeMs([placed]), null);
 });
+
+/* ---------------- G. custom date filter (v4.6) ---------------- */
+
+test("custom date filter: single day, range, open ends, reversed, combined with other filters", async () => {
+  const { filterOrders, dateBounds, filtersActive, DEFAULT_FILTERS } = await import("../src/lib/filters.js");
+  const at = (date, items, over = {}) => ({ ...order(items), date, ...over });
+  const d10 = at("2026-12-10", [drink()]);
+  const d12 = at("2026-12-12", [makeDrinkItem(menu, { drink: "coffee", sugar: "none", isGuest: true, guestName: "Kamal" })], { status: "served", servedAt: 1 });
+  const d15 = at("2026-12-15", [drink()], { dept: "hr-finance", userName: "Sunil Bandara", status: "served", servedAt: 1, receivedAt: 2, confirmedBy: "u1" });
+  const d20 = at("2026-12-20", [snack("wade", 2)]);
+  const all = [d10, d12, d15, d20];
+  const pick = (f) => filterOrders(all, { range: "custom", ...f }, { today: "2026-12-20" });
+
+  // Single day (From = To), a range, open start, open end.
+  assert.deepEqual(pick({ fromDate: "2026-12-12", toDate: "2026-12-12" }), [d12]);
+  assert.deepEqual(pick({ fromDate: "2026-12-11", toDate: "2026-12-15" }), [d12, d15]);
+  assert.deepEqual(pick({ fromDate: "2026-12-15" }), [d15, d20]);
+  assert.deepEqual(pick({ toDate: "2026-12-12" }), [d10, d12]);
+  assert.deepEqual(pick({}), all); // custom with no dates: everything
+  // Reversed range is swapped; malformed dates are ignored.
+  assert.deepEqual(pick({ fromDate: "2026-12-15", toDate: "2026-12-11" }), [d12, d15]);
+  assert.deepEqual(pick({ fromDate: "12/12/2026", toDate: "2026-12-10" }), [d10]);
+  assert.deepEqual(dateBounds({ range: "custom", fromDate: "2026-12-15", toDate: "2026-12-11" }, "2026-12-20"), ["2026-12-11", "2026-12-15"]);
+  // Dates only count in custom mode; presets keep working.
+  assert.deepEqual(filterOrders(all, { range: "7", fromDate: "2026-12-20" }, { today: "2026-12-20" }), [d15, d20]);
+  assert.deepEqual(filterOrders(all, { range: "today" }, { today: "2026-12-20" }), [d20]);
+  // Combined with search, status, type and department.
+  assert.deepEqual(pick({ fromDate: "2026-12-10", toDate: "2026-12-15", type: "guest" }), [d12]);
+  assert.deepEqual(pick({ fromDate: "2026-12-10", status: "received" }), [d15]);
+  assert.deepEqual(pick({ toDate: "2026-12-31", dept: "hr-finance", q: "sunil" }), [d15]);
+  assert.deepEqual(pick({ fromDate: "2026-12-13", q: "kamal" }), []);
+  // Clear filters resets the dates with everything else.
+  assert.equal(filtersActive({ ...DEFAULT_FILTERS, range: "custom", fromDate: "2026-12-12" }), true);
+  assert.equal(filtersActive({ ...DEFAULT_FILTERS }), false);
+  assert.equal(DEFAULT_FILTERS.fromDate, "");
+  assert.equal(DEFAULT_FILTERS.toDate, "");
+});
+
+test("late-night and just-after-midnight orders land on their local calendar day", async () => {
+  const { localDateKey } = await import("../src/lib/time.js");
+  // Built from local date parts: no UTC shift (UTC+5:30 would move 12:05 AM to the day before).
+  assert.equal(localDateKey(new Date(2026, 11, 19, 23, 55)), "2026-12-19");
+  assert.equal(localDateKey(new Date(2026, 11, 20, 0, 5)), "2026-12-20");
+});

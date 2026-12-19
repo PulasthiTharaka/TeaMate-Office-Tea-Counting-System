@@ -504,6 +504,19 @@ export const T = {
   },
   receivedToast: { en: "Thanks! Marked as received", si: "ස්තුතියි! ලැබුණු බව සටහන් විය", ta: "நன்றி! பெறப்பட்டதாகக் குறிக்கப்பட்டது" },
   receivedCount: { en: "Received", si: "ලැබුණු", ta: "பெறப்பட்டவை" },
+  // v4.6: custom date filter
+  rangeCustom: { en: "Custom dates", si: "අභිමත දින", ta: "தனிப்பயன் தேதிகள்" },
+  dateFrom: { en: "From", si: "සිට", ta: "முதல்" },
+  dateTo: { en: "To", si: "දක්වා", ta: "வரை" },
+  clearLocalOrders: { en: "Clear all orders on this device", si: "මෙම උපාංගයේ සියලු ඇණවුම් මකන්න", ta: "இந்தச் சாதனத்தின் அனைத்து ஆர்டர்களையும் அழி" },
+  clearLocalOrdersQ: { en: "Clear all orders?", si: "සියලු ඇණවුම් මකන්නද?", ta: "அனைத்து ஆர்டர்களையும் அழிக்கவா?" },
+  clearLocalOrdersBody: {
+    en: "Removes every order and its history saved in this browser. Users, departments and menus stay. This can't be undone.",
+    si: "මෙම බ්‍රව්සරයේ ඇති සියලු ඇණවුම් සහ ඉතිහාසය ඉවත් කරයි. පරිශීලකයින්, අංශ සහ මෙනු ඉතිරි වේ. මෙය අහෝසි කළ නොහැක.",
+    ta: "இந்த உலாவியில் உள்ள அனைத்து ஆர்டர்களையும் வரலாற்றையும் நீக்கும். பயனர்கள், பிரிவுகள், மெனுக்கள் அப்படியே இருக்கும். இதைச் செயல்தவிர்க்க முடியாது.",
+  },
+  yesClear: { en: "Yes, clear them", si: "ඔව්, මකන්න", ta: "ஆம், அழி" },
+  ordersCleared: { en: "All orders cleared", si: "සියලු ඇණවුම් මකා දැමුණි", ta: "அனைத்து ஆர்டர்களும் அழிக்கப்பட்டன" },
   // v4.5: order timeline
   tlOrdered: { en: "Ordered", si: "ඇණවුම් කළේ", ta: "ஆர்டர் செய்தது" },
   tlServed: { en: "Served", si: "පිළිගැන්වූයේ", ta: "வழங்கியது" },

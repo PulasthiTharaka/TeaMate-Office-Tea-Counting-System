@@ -6,6 +6,7 @@
  *   status: "all" | "pending" | "served" (awaiting confirmation) | "received"
  *   type:   "all" | "staff" (the person's own items) | "guest"
  *   range:  "today" | "7" | "30" | "all"   (relative to `today`, YYYY-MM-DD)
+ *           | "custom": fromDate / toDate (YYYY-MM-DD, either may be empty)
  *   dept:   "all" | a department id
  *   q:      free text; every word must match the employee, a guest, an item
  *           (any language), the note, the order id, the department or who served it
@@ -14,9 +15,26 @@ import { isReceived, isServed } from "./orders.js";
 
 export const STATUS_FILTERS = ["all", "pending", "served", "received"];
 export const TYPE_FILTERS = ["all", "staff", "guest"];
-export const RANGE_FILTERS = ["today", "7", "30", "all"];
+export const RANGE_FILTERS = ["today", "7", "30", "all", "custom"];
 
-export const DEFAULT_FILTERS = { q: "", status: "all", type: "all", range: "all", dept: "all" };
+export const DEFAULT_FILTERS = { q: "", status: "all", type: "all", range: "all", dept: "all", fromDate: "", toDate: "" };
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The [from, to] date keys (inclusive, "" = open) a filter selects. Order dates are
+ * local calendar days (localDateKey, so 11:50 PM and 12:05 AM land on the right day)
+ * and compare as plain strings. A reversed custom range is swapped.
+ */
+export function dateBounds(filters, today) {
+  if (filters.range === "custom") {
+    let from = DATE_RE.test(filters.fromDate ?? "") ? filters.fromDate : "";
+    let to = DATE_RE.test(filters.toDate ?? "") ? filters.toDate : "";
+    if (from && to && from > to) [from, to] = [to, from];
+    return [from, to];
+  }
+  return [today ? rangeFrom(filters.range, today) : "", ""];
+}
 
 /** "pending" | "served" | "received" */
 export const orderStatus = (o) => (isReceived(o) ? "received" : isServed(o) ? "served" : "pending");
@@ -66,13 +84,14 @@ export function matchesText(o, q, lookups = {}) {
  */
 export function filterOrders(orders, filters = {}, { today, ...lookups } = {}) {
   const f = { ...DEFAULT_FILTERS, ...filters };
-  const from = today ? rangeFrom(f.range, today) : "";
+  const [from, to] = dateBounds(f, today);
   return (orders ?? []).filter(
     (o) =>
       (f.status === "all" || orderStatus(o) === f.status) &&
       (f.type === "all" || orderTypes(o).has(f.type)) &&
       (f.dept === "all" || o.dept === f.dept) &&
       (!from || o.date >= from) &&
+      (!to || o.date <= to) &&
       matchesText(o, f.q, lookups)
   );
 }
