@@ -150,7 +150,7 @@ export default function App() {
   } else if (!dept) {
     body = <Notice t={T.noDeptAssigned} onSignOut={doSignOut} />;
   } else if (profile.role === "teamaker") {
-    body = <KitchenView dept={dept} date={today} session={session} now={now} menu={menu} readyAt={teaReady.readyAt} onToast={showToast} />;
+    body = <KitchenView uid={profile.uid} dept={dept} date={today} session={session} now={now} menu={menu} readyAt={teaReady.readyAt} onToast={showToast} />;
   } else {
     body = <StaffView profile={profile} dept={dept} date={today} session={session} now={now} menu={menu} teaReady={teaReady} onToast={showToast} />;
   }

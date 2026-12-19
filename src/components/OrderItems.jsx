@@ -78,10 +78,10 @@ function ItemLine({ it, big }) {
  * split into the person's own items and each guest's. A personal-only order
  * shows no headings. mine: label the personal part "My Order (Name)".
  */
-export function OrderItems({ order, size = "md", mine = false, className = "" }) {
+export function OrderItems({ order, size = "md", mine = false, headed: forceHeaded = false, className = "" }) {
   const big = size === "lg";
   const groups = groupItems(order);
-  const headed = groups.some((g) => g.isGuest);
+  const headed = forceHeaded || groups.some((g) => g.isGuest);
   return (
     <div className={cx("space-y-2.5", className)}>
       {groups.map((g) => (

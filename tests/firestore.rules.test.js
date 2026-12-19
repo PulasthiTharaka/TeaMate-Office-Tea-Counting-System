@@ -243,6 +243,32 @@ test("confirm received: only the owner, only once served, only the receipt field
   await ok(updateDoc(doc(admin.db, "users", nimal.uid), { active: true, disabledAt: null }));
 });
 
+test("per-group orders: serve, confirm and undo each group without touching the others", async () => {
+  const group = (guestName) => {
+    const it = makeDrinkItem(menu, { drink: guestName ? "coffee" : "milkTea", sugar: "normal", isGuest: Boolean(guestName), guestName: guestName ?? "" });
+    return orderDoc(buildOrder({ dept: "it-dept", user: { uid: kasun.uid, displayName: "kasun" }, date: DATE, session: "evening", items: [it] }));
+  };
+  const [mine, kamal, silva] = [group(), group("Kamal"), group("Mr. Silva")];
+  for (const o of [mine, kamal, silva]) await ok(setDoc(orderRef(kasun, o), o));
+
+  const serve = { status: "served", servedAt: now, servedBy: tm.uid, receivedAt: null, confirmedBy: null };
+  await denied(updateDoc(orderRef(tm, mine), { ...serve, servedBy: admin.uid })); // can't sign as someone else
+  await ok(updateDoc(orderRef(tm, mine), serve)); // only "My Order"
+  await ok(updateDoc(orderRef(kasun, mine), { receivedAt: now + 1, confirmedBy: kasun.uid }));
+  await denied(updateDoc(orderRef(kasun, kamal), { receivedAt: now + 1, confirmedBy: kasun.uid })); // Kamal: still pending
+  await ok(setDoc(orderRef(kasun, kamal), { ...kamal, note: "extra hot", updatedAt: now + 2 })); // and still editable
+  await denied(setDoc(orderRef(kasun, mine), { ...mine, ...serve, receivedAt: now + 1, confirmedBy: kasun.uid, note: "x" })); // served group: locked
+
+  await ok(updateDoc(orderRef(tm, kamal), serve));
+  await ok(updateDoc(orderRef(tm, silva), serve));
+  await ok(updateDoc(orderRef(kasun, silva), { receivedAt: now + 3, confirmedBy: kasun.uid }));
+  // Undo Kamal only: Kamal goes back to pending; the other groups keep their state.
+  await ok(updateDoc(orderRef(tm, kamal), { status: "pending", servedAt: null, servedBy: null, receivedAt: null, confirmedBy: null }));
+  const read = async (o) => (await getDoc(orderRef(tm, o))).data();
+  assert.deepEqual([(await read(mine)).receivedAt, (await read(silva)).receivedAt, (await read(kamal)).status], [now + 1, now + 3, "pending"]);
+  await denied(setDoc(orderRef(kasun, kamal), { ...kamal, servedBy: tm.uid, updatedAt: now + 4 })); // pending can't name a server
+});
+
 test("reading orders: staff see only their own; tea makers see their departments", async () => {
   const col = (c, d) => collection(c.db, "departments", d, "orders");
   assert.ok((await getDocs(query(col(kasun, "it-dept"), where("uid", "==", kasun.uid)))).size >= 2);

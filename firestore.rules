@@ -196,7 +196,7 @@ service cloud.firestore {
         function validOrder() {
           let o = request.resource.data;
           return o.keys().hasOnly(['id', 'dept', 'uid', 'userName', 'date', 'session', 'guestName', 'items', 'note',
-                                   'status', 'servedAt', 'receivedAt', 'confirmedBy', 'createdAt', 'updatedAt'])
+                                   'status', 'servedAt', 'servedBy', 'receivedAt', 'confirmedBy', 'createdAt', 'updatedAt'])
             && o.keys().hasAll(['id', 'dept', 'uid', 'userName', 'date', 'session', 'items', 'status', 'createdAt', 'updatedAt'])
             && o.id == orderId
             && o.dept == deptId
@@ -211,15 +211,20 @@ service cloud.firestore {
             && o.status in ['pending', 'served']
             && (o.get('receivedAt', null) == null || o.receivedAt is number)
             && (o.get('confirmedBy', null) == null || o.confirmedBy is string)
-            // Only a served order can carry a receipt confirmation.
-            && (o.status == 'served' || (o.get('receivedAt', null) == null && o.get('confirmedBy', null) == null))
+            && (o.get('servedBy', null) == null || o.servedBy is string)
+            // Only a served order can carry who served it and a receipt confirmation.
+            && (o.status == 'served'
+              || (o.get('receivedAt', null) == null && o.get('confirmedBy', null) == null && o.get('servedBy', null) == null))
             && o.createdAt is number && o.updatedAt is number;
         }
 
-        // Mark Served / Undo: only status and servedAt change, and the receipt fields may only be
-        // cleared (Undo), never set: only the employee confirms receipt.
+        // Mark Served / Undo on one group's order (since v4.3 every group, the employee's own and
+        // each guest's, is its own order): only status, servedAt and servedBy (= the tea maker
+        // themself) change, and the receipt fields may only be cleared (Undo), never set: only
+        // the employee confirms receipt.
         function onlyStatusChange() {
-          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'servedAt', 'receivedAt', 'confirmedBy'])
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'servedAt', 'servedBy', 'receivedAt', 'confirmedBy'])
+            && (request.resource.data.get('servedBy', null) == null || request.resource.data.servedBy == request.auth.uid)
             && (request.resource.data.get('receivedAt', null) == null
               || request.resource.data.get('receivedAt', null) == resource.data.get('receivedAt', null))
             && (request.resource.data.get('confirmedBy', null) == null

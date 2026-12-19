@@ -29,7 +29,10 @@ import { T, TONES, NOTE_MAX, NAME_MAX, ITEMS_MAX } from "../lib/constants.js";
 import { activeItems, iconFor } from "../lib/menu.js";
 import {
   addItem,
-  buildOrder,
+  byGroupOrder,
+  groupKeyOf,
+  orderGroupKey,
+  planSend,
   cleanName,
   groupItems,
   isReceived,
@@ -354,7 +357,10 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
   const lang = useLang();
   const [tab, setTab] = useState("order");
   const myOrders = useMyOrders(dept.id, profile.uid);
-  const sessionOrders = useMemo(() => (myOrders ?? []).filter((o) => o.date === date && o.session === session), [myOrders, date, session]);
+  const sessionOrders = useMemo(
+    () => (myOrders ?? []).filter((o) => o.date === date && o.session === session).sort(byGroupOrder),
+    [myOrders, date, session]
+  );
 
   const [items, setItems] = useState([]);
   const [note, setNote] = useState("");
@@ -367,8 +373,11 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
   const target = guest ? cleanName(guestName) : "";
   const editing = editingId ? sessionOrders.find((o) => o.id === editingId) ?? null : null;
   // One pending order per person per session: personal and guest items travel together, each item tagged.
-  const mergeInto = !editing ? sessionOrders.find((o) => !isServed(o)) ?? null : null;
-  const hadServed = !editing && !mergeInto && sessionOrders.some(isServed);
+  // Each group (me, each guest) is its own order: tray items join that group's pending order, if any.
+  const trayGroups = new Set(items.map(groupKeyOf));
+  const pendingHereAny = !editing && sessionOrders.some((o) => !isServed(o));
+  const mergeInto = !editing ? sessionOrders.find((o) => !isServed(o) && trayGroups.has(orderGroupKey(o))) ?? null : null;
+  const hadServed = !editing && !pendingHereAny && sessionOrders.some(isServed);
   const cutoff = cutoffInfo(session, new Date(now));
   const pendingHere = sessionOrders.filter((o) => !isServed(o)).length;
 
@@ -396,20 +405,11 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
     if (items.length === 0) return setError(T.errTrayEmpty);
     if (editing && isServed(editing)) return setError(T.alreadyServed);
 
-    const base = editing ?? mergeInto;
-    const finalItems = mergeInto && !editing ? items.reduce((list, it) => addItem(list, it), mergeInto.items) : items;
-    const order = buildOrder({
-      dept: dept.id,
-      user: profile,
-      date,
-      session,
-      items: finalItems,
-      note: note.trim() || base?.note || "",
-      existing: base,
-    });
-    if (!order) return setError(T.itemUnavailable);
-    saveOrder(order).catch(fail);
-    onToast({ type: "success", ...(base ? T.orderUpdated : T.orderSent) });
+    const plan = planSend({ dept: dept.id, user: profile, date, session, items, note, sessionOrders, editing });
+    if (!plan) return setError(T.itemUnavailable);
+    plan.saves.forEach((o) => saveOrder(o).catch(fail));
+    plan.cancels.forEach((o) => cancelOrder(o).catch(fail));
+    onToast({ type: "success", ...(editing || mergeInto ? T.orderUpdated : T.orderSent) });
     resetTray();
   };
 
@@ -492,7 +492,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
                             </Button>
                           </div>
                         )}
-                        <OrderItems order={o} mine />
+                        <OrderItems order={o} mine headed />
                       </div>
                       <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                         <StatusPill order={o} readyAt={teaReady.readyAt} />
@@ -581,7 +581,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
                 userName={profile.displayName}
                 editing={Boolean(editing)}
                 mergeInto={mergeInto}
-                hint={mergeInto ? T.addsToPending : hadServed ? T.newOrderHint : null}
+                hint={pendingHereAny ? T.addsToPending : hadServed ? T.newOrderHint : null}
                 error={error}
                 onSend={send}
                 onStopEditing={resetTray}

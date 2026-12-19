@@ -27,7 +27,13 @@ export class OrderLockedError extends Error {
 }
 
 /** Mark Served / Undo. Undo (back to pending) also clears any receipt confirmation. */
-const servedPatch = (served) => ({ status: served ? "served" : "pending", servedAt: served ? Date.now() : null, receivedAt: null, confirmedBy: null });
+const servedPatch = (served, uid) => ({
+  status: served ? "served" : "pending",
+  servedAt: served ? Date.now() : null,
+  servedBy: served ? uid ?? null : null,
+  receivedAt: null,
+  confirmedBy: null,
+});
 
 const KEEP_DAYS = 180; // local mode keeps about six months of history
 
@@ -62,8 +68,8 @@ const local = {
     if (isServed(all.find((o) => o.id === order.id))) throw new OrderLockedError();
     writeOrders(all.filter((o) => o.id !== order.id));
   },
-  async setServed(order, served) {
-    writeOrders(readOrders().map((o) => (o.id === order.id ? { ...o, ...servedPatch(served) } : o)));
+  async setServed(order, served, uid) {
+    writeOrders(readOrders().map((o) => (o.id === order.id ? { ...o, ...servedPatch(served, uid) } : o)));
   },
   async confirm(order, uid) {
     const current = readOrders().find((o) => o.id === order.id);
@@ -146,7 +152,7 @@ const remote = {
       await deleteDoc(orderRef(order));
     }),
   // Touches only status, servedAt and the receipt fields: exactly the change firestore.rules allows the tea maker.
-  setServed: (order, served) => guarded(() => updateDoc(orderRef(order), servedPatch(served))),
+  setServed: (order, served, uid) => guarded(() => updateDoc(orderRef(order), servedPatch(served, uid))),
   // The employee's "Confirm Received": only receivedAt + confirmedBy, on their own served order.
   confirm: (order, uid) => guarded(() => updateDoc(orderRef(order), { receivedAt: Date.now(), confirmedBy: uid })),
   remove: (order) => guarded(() => deleteDoc(orderRef(order))),
@@ -200,8 +206,8 @@ export const subscribeSessionMeta = (dept, date, session, cb) => impl.subscribeM
 export const saveOrder = (order) => impl.save(order);
 /** Staff: cancel their own pending order. Rejects with OrderLockedError once served. */
 export const cancelOrder = (order) => impl.cancel(order);
-/** Tea maker: mark served (locks the order for the employee) / undo. */
-export const setServed = (order, served) => impl.setServed(order, served);
+/** Tea maker: mark one group's order served (locks it for the employee) / undo. uid: who served it. */
+export const setServed = (order, served, uid) => impl.setServed(order, served, uid);
 /** Employee: "Confirm Received" on their own served order (records receivedAt + confirmedBy). */
 export const confirmReceived = (order, uid) => impl.confirm(order, uid);
 /** Tea maker: delete any order in their department. */

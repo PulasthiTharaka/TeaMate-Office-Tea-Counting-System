@@ -1,13 +1,14 @@
 /**
- * Orders (v4.2): one order = a bundle of items placed by one person in one
- * department, date and session. Each item says who it is for: the person
- * themself (isGuest: false) or a guest (isGuest: true, optional guestName),
- * so "1× Milk Tea for me + 5 guest drinks" is one order with clearly separate
- * parts.
+ * Orders (v4.3): one order = the items one person ordered for ONE group in a
+ * department, date and session: for themself ("me") or for one guest. Each
+ * item also says who it is for (isGuest, optional guestName). "1× Milk Tea for
+ * me + drinks for Kamal and Mr. Silva" is saved as three orders, so the tea
+ * maker serves, and the employee confirms, each group on its own.
+ * (v4.2 saved such a bundle as one order; those still read and display fine.)
  *
  *   { id, dept, uid, userName, date, session, guestName: "" (legacy),
  *     items: [{ key, kind: "drink" | "snack", id, qty, sugar, extras, isGuest, guestName, snap }],
- *     note, status: "pending" | "served", servedAt,
+ *     note, status: "pending" | "served", servedAt, servedBy,
  *     receivedAt, confirmedBy,   // set when the employee taps "Confirm Received"
  *     createdAt, updatedAt }
  *
@@ -57,6 +58,15 @@ export function newOrderId(date, session, uid) {
   return `${date}_${session}_${uid}_${Math.random().toString(36).slice(2, 10).padEnd(6, "0")}`;
 }
 
+/** "me", or "guest:<lowercase name>" ("guest:" for an unnamed guest). */
+export const groupKeyOf = (item) => (item.isGuest ? `guest:${String(item.guestName ?? "").toLowerCase()}` : "me");
+
+/** The group an order is for, or "mixed" for a v4.2 bundle holding several groups. */
+export function orderGroupKey(order) {
+  const keys = new Set((order?.items ?? []).map(groupKeyOf));
+  return keys.size === 1 ? [...keys][0] : "mixed";
+}
+
 /**
  * Splits an order's items by who they are for: the person first, then each
  * guest (by name, in the order they were added). Unnamed guests share one group.
@@ -65,12 +75,19 @@ export function newOrderId(date, session, uid) {
 export function groupItems(order) {
   const groups = new Map();
   for (const it of order?.items ?? []) {
-    const key = it.isGuest ? `guest:${it.guestName.toLowerCase()}` : "me";
+    const key = groupKeyOf(it);
     const g = groups.get(key) ?? { key, isGuest: it.isGuest, guestName: it.isGuest ? it.guestName : "", items: [] };
     g.items.push(it);
     groups.set(key, g);
   }
   return [...groups.values()].sort((a, b) => Number(a.isGuest) - Number(b.isGuest));
+}
+
+/** Stable order for one person's groups: their own first, then guests by time placed, then name. */
+export function byGroupOrder(a, b) {
+  const ka = orderGroupKey(a);
+  const kb = orderGroupKey(b);
+  return Number(ka !== "me") - Number(kb !== "me") || a.createdAt - b.createdAt || ka.localeCompare(kb);
 }
 
 /** Cups (drink quantities) for the person vs. their guests: { staff, guests }. */
@@ -192,6 +209,7 @@ export function normalizeOrder(raw) {
   const status = ORDER_STATUSES.includes(raw.status) ? raw.status : "pending";
   const createdAt = Number(raw.createdAt) || Date.now();
   const receivedAt = status === "served" ? Number(raw.receivedAt) || null : null;
+  const servedBy = status === "served" && typeof raw.servedBy === "string" ? raw.servedBy : null;
   return {
     id: String(raw.id),
     dept: String(raw.dept),
@@ -204,6 +222,7 @@ export function normalizeOrder(raw) {
     note: typeof raw.note === "string" ? raw.note.trim().slice(0, NOTE_MAX) : "",
     status,
     servedAt: status === "served" ? Number(raw.servedAt) || null : null,
+    servedBy,
     receivedAt,
     confirmedBy: receivedAt && typeof raw.confirmedBy === "string" ? raw.confirmedBy : null,
     createdAt,
@@ -225,6 +244,7 @@ export function orderDoc(o) {
     note: o.note,
     status: o.status,
     servedAt: o.servedAt,
+    servedBy: o.servedBy ?? null,
     receivedAt: o.receivedAt ?? null,
     confirmedBy: o.confirmedBy ?? null,
     createdAt: o.createdAt,
@@ -307,11 +327,47 @@ export function buildOrder({ dept, user, date, session, items, note = "", existi
     note,
     status: "pending",
     servedAt: null,
+    servedBy: null,
     receivedAt: null,
     confirmedBy: null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   });
+}
+
+/**
+ * What "Send Order" / "Update Order" writes. The tray is split by group (me,
+ * each guest); each group's items go to that group's pending order this
+ * session (added to it), or to a new order. When editing, the edited order
+ * keeps its id for its own group and is replaced by the tray's items for that
+ * group (or cancelled if none are left). The note goes with the first group.
+ *   -> { saves: [order], cancels: [order] }, or null if an item is invalid
+ */
+export function planSend({ dept, user, date, session, items, note = "", sessionOrders = [], editing = null }) {
+  const byGroup = new Map();
+  for (const it of items) {
+    const k = groupKeyOf(it);
+    byGroup.set(k, [...(byGroup.get(k) ?? []), it]);
+  }
+  const editKeys = new Set((editing?.items ?? []).map(groupKeyOf));
+  const editKey = [...byGroup.keys()].find((k) => editKeys.has(k)) ?? null;
+  const saves = [];
+  let first = true;
+  for (const [k, list] of byGroup) {
+    let order;
+    if (k === editKey) {
+      order = buildOrder({ dept, user, date, session, items: list, note: note.trim(), existing: editing });
+    } else {
+      const pending = sessionOrders.find((o) => o.id !== editing?.id && !isServed(o) && orderGroupKey(o) === k) ?? null;
+      const merged = pending ? list.reduce((acc, it) => addItem(acc, it), pending.items) : list;
+      const n = (first && note.trim()) || pending?.note || "";
+      order = buildOrder({ dept, user, date, session, items: merged, note: n, existing: pending });
+    }
+    if (!order) return null;
+    saves.push(order);
+    first = false;
+  }
+  return { saves, cancels: editing && !editKey ? [editing] : [] };
 }
 
 /**
@@ -432,6 +488,13 @@ export function summarize(orders, menu) {
 /* History and statistics                                              */
 /* ------------------------------------------------------------------ */
 
+/** People in the order they first ordered; each person's groups together (theirs first, then guests). */
+function byPersonThenGroup(list) {
+  const first = new Map();
+  for (const o of list) first.set(o.uid, Math.min(first.get(o.uid) ?? Infinity, o.createdAt));
+  return [...list].sort((a, b) => first.get(a.uid) - first.get(b.uid) || a.uid.localeCompare(b.uid) || byGroupOrder(a, b));
+}
+
 /** [{ date, sessions: [{ session, orders }] }], newest first; morning before evening within a day. */
 export function groupHistory(orders) {
   const byDate = new Map();
@@ -448,7 +511,7 @@ export function groupHistory(orders) {
       date,
       sessions: SESSION_IDS.filter((s) => day.has(s)).map((session) => ({
         session,
-        orders: day.get(session).sort((a, b) => a.createdAt - b.createdAt),
+        orders: byPersonThenGroup(day.get(session)),
       })),
     }));
 }

@@ -28,23 +28,27 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 
 ## Screenshots
 
-*Captured from TeaMate v4 with sample data for a Sri Lankan office (local mode).*
+*Captured from TeaMate v4.3 with sample data for a Sri Lankan office (local mode).*
 
 | Sign in / sign up (trilingual, **All** mode) | Super Admin: multi-department overview |
 | :---: | :---: |
-| <img src="docs/screenshots/auth-signin.png" alt="Sign In and Sign Up screen with the EN, Sinhala, Tamil and All language switcher" width="420"> | <img src="docs/screenshots/admin-dashboard.png" alt="Admin overview: cups, orders, snacks and people tiles, ranked bars per department, most popular drinks and snacks, recent orders" width="420"> |
+| <img src="docs/screenshots/auth-signin.png" alt="Sign In and Sign Up screen with the EN, Sinhala, Tamil and All language switcher" width="420"> | <img src="docs/screenshots/admin-dashboard.png" alt="Admin 7-day overview: cups, orders, snacks, people, pending and Received tiles, ranked bars per department, most popular drinks and snacks, recent orders by group" width="420"> |
 
-| Staff: multi-item tray with quantities | Tea Maker: kitchen board & batch summary |
+| Staff: My Order and each guest, served & confirmed separately | Tea Maker: per-group Mark Served / Undo & batch summary |
 | :---: | :---: |
-| <img src="docs/screenshots/staff-order-screen.png" alt="Staff order screen: this session's order with live status, drink picker with sugar level and quick preferences, snack quantity steppers and the order tray with 2× Milk Tea, 1× Coffee and 3× Wade" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board: batch summary with summed cups and snacks, pending and served order cards, Notify Tea Ready" width="420"> |
+| <img src="docs/screenshots/staff-order-screen.png" alt="Staff order screen: My Order marked Received with its time, guest Kamal served and awaiting a Confirm Received tap, guest Mr. Silva still pending and editable, and a tray holding items for me and for a guest" width="420"> | <img src="docs/screenshots/kitchen-board.png" alt="Kitchen board: Total 8 cups, 4 Staff, 4 Guests; person cards with a Mark Served or Undo button per group, Served awaiting confirmation and Received by employee badges, and Serve All" width="420"> |
 
-| Tea Maker: menu & items manager | Staff: My History with *Reorder same* |
+| Super Admin: Users (employees, tea makers, requests) | Staff: My History with per-group status |
 | :---: | :---: |
-| <img src="docs/screenshots/menu-manager.png" alt="Menu and items manager with drinks, sugar levels, quick preferences and snacks, in-stock toggles, reorder, edit and delete" width="420"> | <img src="docs/screenshots/order-history.png" alt="My History grouped by date and session with Served and Locked status and Reorder same buttons" width="420"> |
+| <img src="docs/screenshots/admin-users.png" alt="Users tab: pending Tea Maker request with Approve and Reject, search and role, department and status filters, employees and tea makers with Edit, Disable or Re-enable and Remove" width="420"> | <img src="docs/screenshots/order-history.png" alt="My History grouped by date and session: My Order and each guest listed separately with their own Received, awaiting confirmation or Pending badges, Confirm Received and Reorder same" width="420"> |
 
-| Super Admin: departments & invite QR codes | Mobile (375px) |
+| Tea Maker: menu & items manager | Super Admin: departments & invite QR codes |
 | :---: | :---: |
-| <img src="docs/screenshots/admin-departments.png" alt="Department cards with ?dept= invite codes, member counts, assigned tea makers, sign-up toggle and QR, edit and delete buttons" width="420"> | <img src="docs/screenshots/mobile-view.png" alt="Staff order screen on a 375px-wide phone with no horizontal overflow" width="220"> |
+| <img src="docs/screenshots/menu-manager.png" alt="Menu and items manager with drinks, sugar levels, quick preferences and snacks, in-stock toggles, reorder, edit and delete" width="420"> | <img src="docs/screenshots/admin-departments.png" alt="Department cards with ?dept= invite codes, member counts, assigned tea makers, sign-up toggle and QR, edit and delete buttons" width="420"> |
+
+| Mobile (375px, no horizontal overflow) |
+| :---: |
+| <img src="docs/screenshots/mobile-view.png" alt="Staff order screen on a 375px-wide phone with no horizontal overflow" width="220"> |
 
 ---
 
@@ -72,14 +76,14 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 - **Multi-item orders with quantities.** Tap a drink, choose the sugar level and quick preferences (*Extra Ginger, Strong, Less Milk*), set the quantity with the `− 1 +` stepper (1–10) and **Add to order**. Snacks work the same. One order can hold *1× Milk Tea (Less Sugar) + 1× Coffee (No Sugar) + 2× Wade*. Identical lines merge automatically.
 - **Edit until served.** While the tea maker hasn't served it, change quantities, add or remove items, or cancel. Adding more items later in the session adds them to your pending order.
 - **Served = locked.** Once served, the order can't be changed or cancelled (in the UI, the service layer and the security rules). You can still send a new order in the same session.
-- **Your order and your guests', kept apart.** Switch to *Order for a Guest* (name optional, e.g. *Kamal*, *Mr. Silva*, *Client*) before adding a drink or snack; every item remembers who it is for. One order can hold *1× Milk Tea* for you plus drinks for five guests: your items show under **My Order (Kasun Perera)** with no Guest badge, and each guest gets their own block, *[Guest] Kamal (by Kasun Perera)*.
-- **Confirm Received.** When the tea maker marks your order served, a **Confirm Received / මට ලැබුණා / பெற்றுக்கொண்டேன்** button appears on your order (and in My History). Tap it and the order shows **Received ✓ 10:42**, on your screen and the kitchen's.
+- **Your order and your guests', kept apart.** Switch to *Order for a Guest* (name optional, e.g. *Kamal*, *Mr. Silva*, *Client*) before adding a drink or snack; every item remembers who it is for. Send *1× Milk Tea* for you plus drinks for several guests in one go: your items show under **My Order (Kasun Perera)** with no Guest badge, and each guest gets their own block, *[Guest] Kamal (by Kasun Perera)*. Each of these groups is its own order, so it is served, confirmed, edited or cancelled on its own: your tea can be served and confirmed while Kamal's coffee is still pending (and still editable).
+- **Confirm Received, per group.** When the tea maker marks a group served (yours, or a guest's), that group gets its own **Confirm Received / මට ලැබුණා / பெற்றுக்கொண்டேன்** button (on the order screen and in My History). Tap it and the group shows **Received ✓ 10:42**, on your screen and the kitchen's; the other groups keep their own status.
 - **My History.** Every past order, grouped by date and session (Morning / Evening), with exact items, quantities, sugar levels, snacks, guests and status. **Reorder same** copies a past favourite into today's tray (items no longer on the menu are skipped).
 - **Live status and Tea is ready.** *Pending → Ready — come collect → Served · awaiting confirmation → Received ✓*, plus a banner and chime when the tea maker taps 🔔.
 
 ### Tea makers: the kitchen board
 - **Batch summary with real quantities.** Pending items are summed by drink + sugar level across every order: *"14× Milk Tea · Normal Sugar · 6× Extra Ginger"*, with drink totals, snack totals and the total cups to make, split into staff and guests (*Total: 6 cups · 1 Staff · 5 Guests*).
-- **Order cards** with each person's own items and their guests' items in separate, badged blocks, *Mark Served* / *Undo* and a two-tap delete; filter by *To serve / Served / All*. Served cards show **Served · awaiting confirmation** until the employee confirms, then **Received by employee ✓** with the time. *Undo* clears the confirmation too.
+- **One card per person, one button per group.** The person's own order and each guest's order are separate, badged groups, each with its own *Mark Served* / *Undo* and two-tap delete, plus **Serve All** when several groups are ready together. Filter by *To serve / Served / All* (per group). A served group shows **Served · awaiting confirmation** until the employee confirms it, then **Received by employee ✓** with the time. *Undo* on one group puts only that group back to pending and clears its confirmation. The batch summary counts only groups still pending.
 - **🔔 Notify Tea Ready** (banner + chime on every open device in the department) and **Reset Session**.
 - **Menu & Items per department.** Drinks, sugar levels, quick preferences and snacks: add, edit, delete, reorder, trilingual names, icons and colours, In stock / Out of stock. Each department has its own menu.
 - **Department history** for the last 30 days, and a department switcher for tea makers who serve several departments.
@@ -160,9 +164,9 @@ OfficeMate/
 | `departments/{deptId}` | `{ id, name: { en, si, ta }, active, createdAt, updatedAt }`. `deptId` is the code used in `?dept=`. Readable by anyone (the sign-up form lists them). |
 | `departments/{deptId}/menu/current` | `{ drinks[], sugars[], extras[], snacks[], updatedAt }`, that department's menu |
 | `departments/{deptId}/sessions/{date}_{session}` | `{ date, session, readyAt, readyCount }`, the *Tea is ready* signal |
-| `departments/{deptId}/orders/{date}_{session}_{uid}_{random}` | One order (see below) |
+| `departments/{deptId}/orders/{date}_{session}_{uid}_{random}` | One order: one person's items for one group (themself, or one guest) in one session (see below) |
 
-An **order**:
+An **order** (since v4.3 one per group, so each group has its own status and receipt; v4.2 orders that bundle several groups still read and display correctly):
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -174,6 +178,7 @@ An **order**:
 | `note` | string | Max 120 characters |
 | `status` | string | `pending` or `served` |
 | `servedAt`, `createdAt`, `updatedAt` | number | Epoch milliseconds |
+| `servedBy` | string | The tea maker (or admin) who marked it served; `null` while pending |
 | `receivedAt`, `confirmedBy` | number, string | Set when the employee taps *Confirm Received* (served orders only); `null` otherwise |
 
 **Usernames** are Firebase Authentication Email/Password accounts with the address `username@<project-id>.firebaseapp.com`. Nothing is ever emailed; it is just how Firebase stores a username + password.
@@ -184,7 +189,7 @@ An **order**:
 - **Setup can happen once.** `config/setup` and the first admin profile are written together and only while no admin exists.
 - **No self-promotion.** Self sign-up can only create an active `staff` profile, or a `teamaker` profile that is **inactive and pending**, for one open department, with the username the account actually signs in with; nobody can approve or re-activate themselves. Only the admin creates accounts for others, approves requests, and switches roles (only between `staff` and `teamaker`). Usernames never change, nobody becomes admin this way, and the admin can't disable or delete themselves.
 - **Department isolation.** Staff read their own orders only; tea makers read and manage only their assigned departments; menus and tea-ready flags are visible to department members.
-- **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status` and `servedAt` (Mark Served / Undo, which may also clear the receipt) or delete. The owner of a **served** order may set only `receivedAt` and `confirmedBy` (= themself), once; items, quantities and status stay untouched. A pending order can never carry a receipt.
+- **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status`, `servedAt` and `servedBy` (= themself) (Mark Served / Undo, which may also clear the receipt), one group's order at a time, or delete. The owner of a **served** order may set only `receivedAt` and `confirmedBy` (= themself), once; items, quantities and status stay untouched. A pending order can never carry a receipt.
 - **Everything else is closed**, including the TeaMate v3 collections (`orders`, `config/menu`, `kitchenDevices`).
 
 > **Limits worth knowing.** The rules can't look inside the `items` list, so a hand-crafted request could store an odd item name in your own order (it can't touch anyone else's data). Removing an account deletes its TeaMate profile; the Firebase login stays in *Authentication → Users* until you delete it there (deleting other users needs the Admin SDK). Password resets also happen there.
@@ -270,8 +275,8 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 ## Testing
 
 ```bash
-npm test            # 20 logic tests: tray merging & quantities, guest items, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
-npm run test:rules  # 13 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received
+npm test            # 22 logic tests: tray merging & quantities, guest items, per-group orders, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
+npm run test:rules  # 14 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received, per-group serve/undo
 ```
 
 `test:rules` uses the demo project `demo-teamate` and never touches a real Firebase project. If Java can't start the emulator on Windows (*"Unable to establish loopback connection"*), point it at a short folder first:

@@ -391,7 +391,7 @@ function UserRow({ user, departments, self, onEdit, onRemove, onToast }) {
             onClick={() => onEdit(user)}
             aria-label={`${T.edit.en} ${user.displayName}`}
           />
-          {block === "rejected" ? (
+          {block === "rejected" || block === "pending" ? (
             <Button
               variant="soft"
               size="sm"

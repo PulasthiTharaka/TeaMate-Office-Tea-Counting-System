@@ -495,12 +495,14 @@ export const T = {
   awaitingConfirm: { en: "Awaiting confirmation", si: "තහවුරු කිරීම බලාපොරොත්තුවෙන්", ta: "உறுதிப்படுத்தலுக்குக் காத்திருக்கிறது" },
   markReceived: { en: "Mark order as received", si: "ඇණවුම ලැබුණු බව සලකුණු කරන්න", ta: "ஆர்டர் பெறப்பட்டதாகக் குறிக்கவும்" },
   servedConfirmHint: {
-    en: "Your order has been served. Tap below once you have it.",
-    si: "ඔබේ ඇණවුම පිළිගන්වා ඇත. ලැබුණු පසු පහත ඔබන්න.",
-    ta: "உங்கள் ஆர்டர் வழங்கப்பட்டது. பெற்றதும் கீழே தட்டவும்.",
+    en: "Served. Tap below once you have it.",
+    si: "පිළිගන්වා ඇත. ලැබුණු පසු පහත ඔබන්න.",
+    ta: "வழங்கப்பட்டது. பெற்றதும் கீழே தட்டவும்.",
   },
   receivedToast: { en: "Thanks! Marked as received", si: "ස්තුතියි! ලැබුණු බව සටහන් විය", ta: "நன்றி! பெறப்பட்டதாகக் குறிக்கப்பட்டது" },
   receivedCount: { en: "Received", si: "ලැබුණු", ta: "பெறப்பட்டவை" },
+  serveAll: { en: "Serve All", si: "සියල්ල පිළිගන්වන්න", ta: "அனைத்தையும் வழங்கு" },
+  servedAllToast: { en: "All groups marked served", si: "සියලු කණ්ඩායම් පිළිගැන්වූ ලෙස සලකුණු විය", ta: "அனைத்து குழுக்களும் வழங்கப்பட்டதாகக் குறிக்கப்பட்டன" },
   servedAwaiting: {
     en: "Served · awaiting confirmation",
     si: "පිළිගැන්වූවා · තහවුරු කිරීම බලාපොරොත්තුවෙන්",

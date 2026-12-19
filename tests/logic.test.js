@@ -19,6 +19,9 @@ import {
   groupHistory,
   orderStats,
   groupItems,
+  groupKeyOf,
+  orderGroupKey,
+  planSend,
   cupSplit,
   isReceived,
   itemCount,
@@ -191,6 +194,47 @@ test("receipt confirmation: only a served order can be received", () => {
   assert.equal(got.confirmedBy, "u1");
   assert.deepEqual(normalizeOrder(JSON.parse(JSON.stringify(orderDoc(got)))), got);
   assert.equal(orderStats([o, served, got]).received, 1);
+});
+
+test("per-group orders: me and each guest become separate orders, merged into that group's pending order", () => {
+  const ctx = { dept: "it-dept", user, date: DATE, session: "morning" };
+  const tray = [drink({ qty: 1 }), drink({ qty: 1, isGuest: true, guestName: "Kamal" }), makeDrinkItem(menu, { drink: "coffee", sugar: "none", isGuest: true, guestName: "Mr. Silva" })];
+  const first = planSend({ ...ctx, items: tray, note: "hot please" });
+  assert.equal(first.saves.length, 3);
+  assert.deepEqual(first.saves.map(orderGroupKey), ["me", "guest:kamal", "guest:mr. silva"]);
+  assert.equal(new Set(first.saves.map((o) => o.id)).size, 3);
+  assert.deepEqual(first.saves.map((o) => o.note), ["hot please", "", ""]);
+
+  // Serve only "me"; more for Kamal joins Kamal's pending order; more for me starts a new order.
+  const [me, kamal, silva] = first.saves;
+  const servedMe = { ...me, status: "served", servedAt: 5 };
+  const second = planSend({ ...ctx, items: [drink({ qty: 2, isGuest: true, guestName: "kamal" }), snack("wade", 1)], sessionOrders: [servedMe, kamal, silva] });
+  assert.equal(second.saves.length, 2);
+  assert.equal(second.saves[0].id, kamal.id);
+  assert.equal(second.saves[0].items[0].qty, 3);
+  assert.notEqual(second.saves[1].id, me.id);
+
+  // Editing Kamal's order and moving everything to "me": Kamal's order is cancelled.
+  const moved = planSend({ ...ctx, items: [drink({ qty: 1 })], sessionOrders: [kamal, silva], editing: kamal });
+  assert.deepEqual(moved.cancels.map((o) => o.id), [kamal.id]);
+  assert.equal(groupKeyOf(moved.saves[0].items[0]), "me");
+  // Editing keeps the id for its own group.
+  const edited = planSend({ ...ctx, items: [drink({ qty: 4, isGuest: true, guestName: "Kamal" })], sessionOrders: [kamal, silva], editing: kamal });
+  assert.deepEqual([edited.saves[0].id, edited.saves[0].items[0].qty, edited.cancels.length], [kamal.id, 4, 0]);
+
+  // A v4.2 bundle (several groups in one order) reads as "mixed" and still splits by group on display.
+  const bundle = order([drink(), drink({ isGuest: true, guestName: "Kamal" })]);
+  assert.equal(orderGroupKey(bundle), "mixed");
+  assert.equal(groupItems(bundle).length, 2);
+  // Summary counts only pending groups: "me" served, the guests pending.
+  const s = summarize([servedMe, kamal, silva], menu);
+  assert.deepEqual([s.pendingCups, s.pendingStaffCups, s.pendingGuestCups, s.pendingCount], [2, 0, 2, 2]);
+});
+
+test("servedBy is kept only on served orders", () => {
+  const o = order([drink()]);
+  assert.equal(normalizeOrder({ ...o, servedBy: "tm1" }).servedBy, null);
+  assert.equal(normalizeOrder({ ...o, status: "served", servedAt: 1, servedBy: "tm1" }).servedBy, "tm1");
 });
 
 /* ---------------- C. kitchen batch summary ---------------- */

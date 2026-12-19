@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { BellRing, RotateCcw, Coffee, CircleCheck, ClipboardList, BookOpen, History } from "lucide-react";
 import Bi from "./Bi.jsx";
 import BatchSummary from "./BatchSummary.jsx";
-import OrderCard from "./OrderCard.jsx";
+import OrderCard, { byPerson } from "./OrderCard.jsx";
 import MenuManager from "./MenuManager.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import HistoryList from "./HistoryList.jsx";
@@ -34,7 +34,7 @@ function DeptHistory({ deptId }) {
 }
 
 /** Tea maker workspace for one department: live board, menu CRUD and history. */
-export default function KitchenView({ dept, date, session, now, menu, readyAt, onToast }) {
+export default function KitchenView({ uid, dept, date, session, now, menu, readyAt, onToast }) {
   const lang = useLang();
   const locale = LOCALES[lang];
   const [view, setView] = useState("board");
@@ -48,7 +48,13 @@ export default function KitchenView({ dept, date, session, now, menu, readyAt, o
   const sessionSub = sub(S, lang);
 
   const fail = (err) => onToast({ type: "error", ...T.errSave, detail: err.message });
+  // Filters apply per group: "To serve" shows each person's groups still pending, and so on.
   const visible = orders.filter((o) => (filter === "pending" ? !isServed(o) : filter === "served" ? isServed(o) : true));
+  const people = byPerson(visible);
+  const serveAll = (list) => {
+    list.forEach((o) => setServed(o, true, uid).catch(fail));
+    onToast({ type: "success", ...T.servedAllToast });
+  };
   const counts = { pending: summary.pendingCount, served: summary.servedCount, all: summary.total };
   const activeMenuCount = ["drinks", "snacks"].reduce((n, c) => n + (menu[c] ?? []).filter((i) => i.active).length, 0);
 
@@ -182,11 +188,12 @@ export default function KitchenView({ dept, date, session, now, menu, readyAt, o
                   </p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3">
-                    {visible.map((o) => (
+                    {people.map((p) => (
                       <OrderCard
-                        key={o.id}
-                        order={o}
-                        onToggleServed={(order) => setServed(order, !isServed(order)).catch(fail)}
+                        key={p.uid}
+                        person={p}
+                        onToggleServed={(order) => setServed(order, !isServed(order), uid).catch(fail)}
+                        onServeAll={serveAll}
                         onDelete={(order) => deleteOrder(order).catch(fail)}
                       />
                     ))}

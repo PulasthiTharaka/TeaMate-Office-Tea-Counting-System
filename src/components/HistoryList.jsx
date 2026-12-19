@@ -39,6 +39,8 @@ export default function HistoryList({ orders, showOwner = false, onReorder, onCo
           </h3>
           {g.sessions.map(({ session, orders: list }) => {
             const S = SESSIONS[session];
+            // With guests in the session, label every group (incl. "My Order") so each status reads clearly.
+            const withGuests = list.some((o) => o.items.some((i) => i.isGuest));
             const Icon = S.icon;
             return (
               <Card key={session} className="overflow-hidden">
@@ -58,7 +60,7 @@ export default function HistoryList({ orders, showOwner = false, onReorder, onCo
                             <OrderOwner order={o} />
                           </p>
                         )}
-                        <OrderItems order={o} mine={!showOwner} />
+                        <OrderItems order={o} mine={!showOwner} headed={withGuests} />
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                         <StatusPill order={o} kitchen={showOwner} />
