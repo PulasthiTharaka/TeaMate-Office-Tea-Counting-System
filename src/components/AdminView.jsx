@@ -21,7 +21,7 @@ import Bi from "./Bi.jsx";
 import Modal from "./Modal.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import ShareModal from "./ShareModal.jsx";
-import HistoryList from "./HistoryList.jsx";
+import { FilteredHistory } from "./OrderFilters.jsx";
 import { Button, Card, CardHeader, EmptyState, ErrorNote, Field, Loading, Tabs, cx } from "./ui.jsx";
 import { T } from "../lib/constants.js";
 import { iconFor } from "../lib/menu.js";
@@ -89,7 +89,29 @@ function RankedBars({ rows, unit, empty }) {
   );
 }
 
-function Overview({ departments }) {
+/** Admin: recent orders of every department (30 days) with search + filters. */
+function RecentOrders({ departments, users }) {
+  const from = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 29);
+    return localDateKey(d);
+  }, []);
+  const ids = useMemo(() => departments.map((d) => d.id), [departments]);
+  const orders = useDeptOrders(ids, from);
+  return (
+    <FilteredHistory
+      orders={orders}
+      today={localDateKey()}
+      placeholder={T.searchAdminOrders}
+      departments={departments}
+      users={users}
+      title={T.recentOrders}
+      emptyBody={T.noData}
+    />
+  );
+}
+
+function Overview({ departments, users }) {
   const lang = useLang();
   const [range, setRange] = useState(0);
   const [deptFilter, setDeptFilter] = useState("all");
@@ -192,7 +214,7 @@ function Overview({ departments }) {
             <h2 className="mb-2 px-1 text-base font-extrabold text-stone-900">
               <Bi t={T.recentOrders} inline />
             </h2>
-            <HistoryList orders={orders} showOwner title={T.recentOrders} emptyBody={T.noData} />
+            <RecentOrders departments={departments} users={users} />
           </div>
         </>
       )}
@@ -390,7 +412,7 @@ export default function AdminView({ profile, departments, onToast }) {
         value={tab}
         onChange={setTab}
       />
-      {tab === "overview" && <Overview departments={departments} />}
+      {tab === "overview" && <Overview departments={departments} users={users} />}
       {tab === "departments" && <Departments departments={departments} users={users} onToast={onToast} />}
       {tab === "users" && <UsersPanel users={users} departments={departments} selfUid={profile.uid} onToast={onToast} />}
     </div>

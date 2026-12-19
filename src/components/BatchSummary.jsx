@@ -2,7 +2,7 @@ import { Flame, PartyPopper, User, UserPlus } from "lucide-react";
 import Bi from "./Bi.jsx";
 import { T, TONES } from "../lib/constants.js";
 import { iconFor } from "../lib/menu.js";
-import { sub, tr, useLang } from "../lib/i18n.js";
+import { sub, tr, useLang, plural } from "../lib/i18n.js";
 
 /** "Make 14× Milk Tea (Normal)" style batches (summed quantities) plus drink and snack totals, pending orders only. */
 export default function BatchSummary({ summary }) {
@@ -28,7 +28,7 @@ export default function BatchSummary({ summary }) {
           data-testid="cup-split"
         >
           <span>
-            {tr(T.totalOrders, lang)}: <span className="tabular-nums">{pendingCups}</span> {tr(T.cups, lang)}
+            {tr(T.totalOrders, lang)}: <span className="tabular-nums">{pendingCups}</span> {tr(pendingCups === 1 ? T.cup : T.cups, lang)}
           </span>
           <span className="flex items-center gap-1 text-stone-600">
             <User className="h-4 w-4 text-amber-700" />

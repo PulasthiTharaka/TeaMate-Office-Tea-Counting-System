@@ -3,10 +3,10 @@
  * pills, tabs and the quantity stepper. Warm cream / stone / amber palette.
  */
 import { useId } from "react";
-import { Minus, Plus, Shield, ChefHat, User, Building2, LoaderCircle } from "lucide-react";
+import { Minus, Plus, Shield, ChefHat, User, Building2, LoaderCircle, Search, X } from "lucide-react";
 import Bi from "./Bi.jsx";
 import { T, QTY_MAX } from "../lib/constants.js";
-import { tr, useLang } from "../lib/i18n.js";
+import { fmt, tr, useLang } from "../lib/i18n.js";
 
 export const cx = (...parts) => parts.filter(Boolean).join(" ");
 
@@ -153,7 +153,7 @@ export function DeptBadge({ dept, className = "" }) {
   );
 }
 
-/** Segmented tabs. tabs: [{ id, t, icon, badge }] */
+/** Segmented tabs. tabs: [{ id, t, icon, badge, alert }]; alert: red badge (something needs the user's attention). */
 export function Tabs({ tabs, value, onChange, label = "Sections", className = "" }) {
   return (
     <nav
@@ -164,7 +164,7 @@ export function Tabs({ tabs, value, onChange, label = "Sections", className = ""
         className
       )}
     >
-      {tabs.map(({ id, t, icon: Icon, badge }) => {
+      {tabs.map(({ id, t, icon: Icon, badge, alert }) => {
         const active = value === id;
         return (
           <button
@@ -183,8 +183,9 @@ export function Tabs({ tabs, value, onChange, label = "Sections", className = ""
               <span
                 className={cx(
                   "absolute -right-1 -top-1 min-w-6 rounded-full px-1.5 py-0.5 text-center text-xs font-black tabular-nums sm:static",
-                  active ? "bg-amber-400 text-stone-950" : "bg-amber-500 text-white"
+                  alert ? "bg-red-600 text-white ring-2 ring-white" : active ? "bg-amber-400 text-stone-950" : "bg-amber-500 text-white"
                 )}
+                data-alert={alert ? "true" : undefined}
               >
                 {badge}
               </span>
@@ -254,5 +255,62 @@ export function ErrorNote({ error }) {
     <p role="alert" className="rounded-2xl bg-red-50 px-3.5 py-2.5 text-sm font-bold text-red-700 ring-1 ring-red-200">
       {typeof error === "string" ? error : <Bi t={error} />}
     </p>
+  );
+}
+
+/**
+ * Search + filter bar for order lists. Wraps cleanly on phones.
+ * selects: [{ id, label: T, value, onChange, options: [{ value, t }] }]
+ */
+export function FilterBar({ q, onQ, placeholder, selects = [], shown, total, active, onClear, className = "" }) {
+  const lang = useLang();
+  return (
+    <div className={cx("space-y-2", className)} role="search">
+      <div className="flex flex-wrap gap-2">
+        <label className="relative min-w-0 flex-1 basis-full sm:basis-64">
+          <span className="sr-only">{tr(placeholder, lang)}</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => onQ(e.target.value)}
+            placeholder={tr(placeholder, lang)}
+            className="w-full min-w-0 rounded-2xl border-2 border-stone-200 bg-white py-2 pl-9 pr-3 text-sm font-semibold outline-none transition placeholder:font-medium placeholder:text-stone-400 focus:border-amber-500"
+          />
+        </label>
+        {selects.map((f) => (
+          <select
+            key={f.id}
+            value={f.value}
+            onChange={(e) => f.onChange(e.target.value)}
+            aria-label={f.label.en}
+            data-filter={f.id}
+            className={cx(
+              "min-w-0 flex-1 basis-[8.5rem] rounded-2xl border-2 bg-white px-3 py-2 text-sm font-bold text-stone-700 outline-none transition focus:border-amber-500 sm:flex-none sm:basis-auto",
+              f.value !== f.options[0].value ? "border-amber-400 bg-amber-50" : "border-stone-200"
+            )}
+          >
+            {f.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {tr(o.t, lang)}
+              </option>
+            ))}
+          </select>
+        ))}
+      </div>
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 px-1 text-xs font-bold text-stone-500">
+        <span data-testid="filter-count">{fmt(tr(T.showingOf, lang), { n: shown, total })}</span>
+        {active && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="flex items-center gap-1 rounded-full bg-stone-900 px-2.5 py-1 text-xs font-extrabold text-amber-50 transition hover:bg-stone-700"
+          >
+            <X className="h-3.5 w-3.5" />
+            {tr(T.clearFilters, lang)}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

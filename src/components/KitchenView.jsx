@@ -5,8 +5,9 @@ import BatchSummary from "./BatchSummary.jsx";
 import OrderCard, { byPerson } from "./OrderCard.jsx";
 import MenuManager from "./MenuManager.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
-import HistoryList from "./HistoryList.jsx";
-import { EmptyState, Loading, Tabs, cx } from "./ui.jsx";
+import { FilteredHistory, statusSelect, typeSelect, useOrderFilters } from "./OrderFilters.jsx";
+import { Card, EmptyState, FilterBar, Loading, Tabs, cx } from "./ui.jsx";
+import { filterOrders } from "../lib/filters.js";
 import { SESSIONS, T } from "../lib/constants.js";
 import { isServed, summarize } from "../lib/orders.js";
 import { LOCALES, sub, tr, useLang } from "../lib/i18n.js";
@@ -15,22 +16,16 @@ import { useBoard, useDeptOrders } from "../hooks/useData.js";
 import { deleteOrder, notifyTeaReady, resetSession, setServed } from "../services/orderService.js";
 import { saveMenu } from "../services/deptService.js";
 
-const FILTERS = [
-  { id: "pending", t: T.toServe },
-  { id: "served", t: T.servedCount },
-  { id: "all", t: T.all },
-];
-
 const HISTORY_DAYS = 30;
 
-function DeptHistory({ deptId }) {
+function DeptHistory({ deptId, today }) {
   const from = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - HISTORY_DAYS);
     return localDateKey(d);
   }, []);
   const orders = useDeptOrders([deptId], from);
-  return <HistoryList orders={orders} showOwner title={T.tabDeptHistory} emptyBody={T.noData} />;
+  return <FilteredHistory orders={orders} today={today} placeholder={T.searchKitchen} title={T.tabDeptHistory} emptyBody={T.noData} />;
 }
 
 /** Tea maker workspace for one department: live board, menu CRUD and history. */
@@ -38,7 +33,7 @@ export default function KitchenView({ uid, dept, date, session, now, menu, ready
   const lang = useLang();
   const locale = LOCALES[lang];
   const [view, setView] = useState("board");
-  const [filter, setFilter] = useState("pending");
+  const [filters, setF, clearFilters, filtering] = useOrderFilters({ status: "pending" });
   const [confirmReset, setConfirmReset] = useState(false);
   const board = useBoard(dept.id, date, session);
   const orders = useMemo(() => board ?? [], [board]);
@@ -49,13 +44,12 @@ export default function KitchenView({ uid, dept, date, session, now, menu, ready
 
   const fail = (err) => onToast({ type: "error", ...T.errSave, detail: err.message });
   // Filters apply per group: "To serve" shows each person's groups still pending, and so on.
-  const visible = orders.filter((o) => (filter === "pending" ? !isServed(o) : filter === "served" ? isServed(o) : true));
+  const visible = useMemo(() => filterOrders(orders, filters, { today: date }), [orders, filters, date]);
   const people = byPerson(visible);
   const serveAll = (list) => {
     list.forEach((o) => setServed(o, true, uid).catch(fail));
     onToast({ type: "success", ...T.servedAllToast });
   };
-  const counts = { pending: summary.pendingCount, served: summary.servedCount, all: summary.total };
   const activeMenuCount = ["drinks", "snacks"].reduce((n, c) => n + (menu[c] ?? []).filter((i) => i.active).length, 0);
 
   const notify = () => {
@@ -90,7 +84,7 @@ export default function KitchenView({ uid, dept, date, session, now, menu, ready
       {view === "menu" ? (
         <MenuManager menu={menu} onSave={onSaveMenu} />
       ) : view === "history" ? (
-        <DeptHistory deptId={dept.id} />
+        <DeptHistory deptId={dept.id} today={date} />
       ) : (
         <>
           {/* Session toolbar */}
@@ -165,26 +159,22 @@ export default function KitchenView({ uid, dept, date, session, now, menu, ready
               </div>
 
               <div className="min-w-0 space-y-4">
-                <div className="flex gap-1 rounded-2xl border border-stone-200/80 bg-white p-1 shadow-sm">
-                  {FILTERS.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => setFilter(f.id)}
-                      className={cx(
-                        "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition sm:flex-row sm:gap-2 sm:px-2 sm:text-sm",
-                        filter === f.id ? "bg-stone-900 text-amber-50 shadow" : "text-stone-500 hover:bg-stone-100"
-                      )}
-                    >
-                      <Bi t={f.t} className="items-center text-center leading-tight" />
-                      <span className="rounded-full bg-white/15 px-1.5 text-xs tabular-nums">{counts[f.id]}</span>
-                    </button>
-                  ))}
-                </div>
+                <Card className="p-3">
+                  <FilterBar
+                    q={filters.q}
+                    onQ={setF("q")}
+                    placeholder={T.searchKitchen}
+                    selects={[statusSelect(filters.status, setF("status"), { kitchen: true }), typeSelect(filters.type, setF("type"))]}
+                    shown={visible.length}
+                    total={orders.length}
+                    active={filtering}
+                    onClear={clearFilters}
+                  />
+                </Card>
 
                 {visible.length === 0 ? (
                   <p className="rounded-3xl border border-stone-200/80 bg-white px-6 py-10 text-center text-lg font-bold text-stone-500">
-                    {filter === "pending" ? <Bi t={T.allServed} className="items-center" /> : "—"}
+                    {filtering ? <Bi t={T.noMatches} className="items-center" /> : <Bi t={T.allServed} className="items-center" />}
                   </p>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3">

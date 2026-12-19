@@ -353,3 +353,48 @@ test("morning/evening switch at 1:00 PM local time", () => {
   assert.equal(cutoffInfo("evening", at("12:00")).state, "upcoming");
   assert.equal(cutoffInfo("evening", at("13:30")).state, "open");
 });
+
+/* ---------------- E. search & filters (v4.4) ---------------- */
+
+test("search & filters: status, type, date range, department and text", async () => {
+  const { filterOrders, rangeFrom, orderStatus, filtersActive, DEFAULT_FILTERS } = await import("../src/lib/filters.js");
+  const at = (date, items, over = {}) => ({ ...order(items), date, ...over });
+  const mine = at("2026-12-16", [drink({ qty: 1 })], { note: "meeting room 2" });
+  const kamal = at("2026-12-16", [makeDrinkItem(menu, { drink: "coffee", sugar: "none", isGuest: true, guestName: "Kamal" })], {
+    status: "served", servedAt: 1, servedBy: "tm1",
+  });
+  const silva = at("2026-12-12", [snack("wade", 2)].map((i) => ({ ...i, isGuest: true, guestName: "Mr. Silva" })), {
+    status: "served", servedAt: 1, receivedAt: 2, confirmedBy: "u1", dept: "hr-finance", userName: "Nimal Fernando",
+  });
+  const old = at("2026-10-01", [drink({ qty: 2 })], { status: "served", servedAt: 1, receivedAt: 2, confirmedBy: "u1" });
+  const all = [mine, kamal, silva, old];
+  const ctx = { today: "2026-12-16", deptName: (id) => ({ "it-dept": "IT Department", "hr-finance": "HR & Finance" })[id], userName: (uid) => ({ tm1: "Saman Kumara" })[uid] };
+  const ids = (f) => filterOrders(all, f, ctx).map((o) => o);
+
+  assert.deepEqual([rangeFrom("today", "2026-12-16"), rangeFrom("7", "2026-12-16"), rangeFrom("30", "2026-12-01"), rangeFrom("all", "2026-12-16")], ["2026-12-16", "2026-12-10", "2026-11-02", ""]);
+  assert.deepEqual(all.map(orderStatus), ["pending", "served", "received", "received"]);
+  assert.deepEqual(ids({ status: "served" }), [kamal]);
+  assert.deepEqual(ids({ status: "received" }), [silva, old]);
+  assert.deepEqual(ids({ type: "guest" }), [kamal, silva]);
+  assert.deepEqual(ids({ type: "staff" }), [mine, old]);
+  assert.deepEqual(ids({ range: "today" }), [mine, kamal]);
+  assert.deepEqual(ids({ range: "7" }), [mine, kamal, silva]);
+  assert.deepEqual(ids({ range: "30" }), [mine, kamal, silva]);
+  assert.equal(ids({ range: "all" }).length, 4);
+  assert.deepEqual(ids({ dept: "hr-finance" }), [silva]);
+  // Text: guest, item (any language), employee, department name, tea maker, note; every word must match.
+  assert.deepEqual(ids({ q: "kamal" }), [kamal]);
+  assert.deepEqual(ids({ q: "කෝපි" }), [kamal]); // Coffee in Sinhala
+  assert.deepEqual(ids({ q: "  WADE " }), [silva]);
+  assert.deepEqual(ids({ q: "nimal" }), [silva]);
+  assert.deepEqual(ids({ q: "hr & fin" }), [silva]);
+  assert.deepEqual(ids({ q: "saman" }), [kamal]);
+  assert.deepEqual(ids({ q: "meeting" }), [mine]);
+  assert.deepEqual(ids({ q: "milk kamal" }), []);
+  assert.deepEqual(ids({ q: "guest wade", type: "guest" }), []); // "guest" isn't a name here
+  // Combined
+  assert.deepEqual(ids({ type: "guest", status: "received", range: "7", q: "silva" }), [silva]);
+  assert.equal(filtersActive(DEFAULT_FILTERS), false);
+  assert.equal(filtersActive({ ...DEFAULT_FILTERS, q: "x" }), true);
+  assert.equal(filtersActive({ q: "", status: "pending" }, { q: "", status: "pending" }), false);
+});

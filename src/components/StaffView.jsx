@@ -9,7 +9,6 @@ import {
   Pencil,
   X,
   Info,
-  Lock,
   PackageX,
   ShoppingBag,
   UserPlus,
@@ -18,13 +17,17 @@ import {
   Cookie,
   CircleOff,
   CircleCheck,
+  ArrowRight,
+  Hourglass,
 } from "lucide-react";
 import Bi from "./Bi.jsx";
 import ConfirmModal from "./ConfirmModal.jsx";
 import TeaReadyBanner from "./TeaReadyBanner.jsx";
 import HistoryList from "./HistoryList.jsx";
-import { GuestPill, OrderItems, StatusPill, byName } from "./OrderItems.jsx";
-import { Button, Card, CardHeader, ErrorNote, QtyStepper, Tabs, cx } from "./ui.jsx";
+import { GuestPill, byName } from "./OrderItems.jsx";
+import { Button, Card, CardHeader, ErrorNote, FilterBar, QtyStepper, Tabs, cx } from "./ui.jsx";
+import { rangeSelect, statusSelect, typeSelect, useOrderFilters } from "./OrderFilters.jsx";
+import { filterOrders } from "../lib/filters.js";
 import { T, TONES, NOTE_MAX, NAME_MAX, ITEMS_MAX } from "../lib/constants.js";
 import { activeItems, iconFor } from "../lib/menu.js";
 import {
@@ -37,7 +40,6 @@ import {
   groupItems,
   isReceived,
   isServed,
-  itemCount,
   makeDrinkItem,
   makeSnackItem,
   normalizeItem,
@@ -380,6 +382,16 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
   const hadServed = !editing && !pendingHereAny && sessionOrders.some(isServed);
   const cutoff = cutoffInfo(session, new Date(now));
   const pendingHere = sessionOrders.filter((o) => !isServed(o)).length;
+  // Today's active orders (summary strip on the Order tab, pinned at the top of My History).
+  const todayActive = useMemo(() => (myOrders ?? []).filter((o) => o.date === date && !isReceived(o)), [myOrders, date]);
+  const todayPending = todayActive.filter((o) => !isServed(o)).length;
+  const todayAwaiting = todayActive.length - todayPending;
+
+  const [filters, setF, clearFilters, filtering] = useOrderFilters();
+  const shown = useMemo(() => filterOrders(myOrders, filters, { today: date }), [myOrders, filters, date]);
+  // Today's groups (personal first, then guests) are pinned above earlier days.
+  const pinned = shown.filter((o) => o.date === date);
+  const past = shown.filter((o) => o.date !== date);
 
   const fail = (err) =>
     onToast(err instanceof OrderLockedError ? { type: "error", ...T.alreadyServed } : { type: "error", ...T.errSave, detail: err.message });
@@ -413,8 +425,9 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
     resetTray();
   };
 
+  const canEdit = (o) => !isServed(o) && o.date === date && o.session === session;
   const startEdit = (o) => {
-    if (isServed(o)) return;
+    if (!canEdit(o)) return;
     setItems(o.items);
     setNote(o.note);
     setEditingId(o.id);
@@ -423,7 +436,7 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
   };
 
   const confirmCancel = () => {
-    const o = cancelTarget && sessionOrders.find((x) => x.id === cancelTarget.id);
+    const o = cancelTarget && (myOrders ?? []).find((x) => x.id === cancelTarget.id);
     setCancelTarget(null);
     if (!o) return;
     if (isServed(o)) return onToast({ type: "error", ...T.alreadyServed });
@@ -453,14 +466,52 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
       <Tabs
         tabs={[
           { id: "order", t: T.orderTab, icon: ClipboardList, badge: pendingHere },
-          { id: "history", t: T.tabHistory, icon: History },
+          { id: "history", t: T.tabHistory, icon: History, badge: todayAwaiting, alert: todayAwaiting > 0 },
         ]}
         value={tab}
         onChange={setTab}
       />
 
       {tab === "history" ? (
-        <HistoryList orders={myOrders} onReorder={reorder} onConfirm={confirm} />
+        <div className="space-y-4">
+          <Card className="p-3 sm:p-4">
+            <FilterBar
+              q={filters.q}
+              onQ={setF("q")}
+              placeholder={T.searchMyOrders}
+              selects={[
+                statusSelect(filters.status, setF("status")),
+                typeSelect(filters.type, setF("type"), { personal: true }),
+                rangeSelect(filters.range, setF("range")),
+              ]}
+              shown={shown.length}
+              total={myOrders?.length ?? 0}
+              active={filtering}
+              onClear={clearFilters}
+            />
+          </Card>
+          {pinned.length > 0 && (
+            <section aria-label={T.todaysOrders.en} data-section="today-active">
+              <HistoryList
+                orders={pinned}
+                onConfirm={confirm}
+                onReorder={reorder}
+                onEdit={startEdit}
+                canEdit={canEdit}
+                onCancel={setCancelTarget}
+                editingId={editingId}
+              />
+            </section>
+          )}
+          {(past.length > 0 || pinned.length === 0) && (
+            <HistoryList
+              orders={myOrders ? past : null}
+              onReorder={reorder}
+              onConfirm={confirm}
+              emptyBody={filtering ? T.noMatches : T.noHistory}
+            />
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
           {teaReady.visible && <TeaReadyBanner readyAt={teaReady.readyAt} onDismiss={teaReady.dismiss} />}
@@ -471,52 +522,32 @@ export default function StaffView({ profile, dept, date, session, now, menu, tea
             </p>
           )}
 
-          {/* This session's orders */}
-          {sessionOrders.length > 0 && (
-            <Card className="overflow-hidden">
-              <CardHeader icon={ClipboardList} title={T.thisSession} className="pb-3" />
-              <ul className="divide-y divide-stone-100 border-t border-stone-100">
-                {sessionOrders.map((o) => {
-                  const served = isServed(o);
-                  const awaiting = served && !isReceived(o);
-                  return (
-                    <li key={o.id} data-order={o.id} className={cx("flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:px-5", editingId === o.id && "bg-sky-50/60", awaiting && "bg-emerald-50/50")}>
-                      <div className="min-w-0 flex-1 space-y-2">
-                        {awaiting && (
-                          <div className="space-y-2 rounded-2xl border border-emerald-200 bg-white p-3">
-                            <p className="text-sm font-semibold text-emerald-900">
-                              <Bi t={T.servedConfirmHint} />
-                            </p>
-                            <Button variant="success" size="lg" icon={CircleCheck} onClick={() => confirm(o)} aria-label={T.markReceived.en} className="w-full sm:w-auto">
-                              <Bi t={T.confirmReceived} className="items-start text-left leading-tight" subClassName="text-emerald-100" />
-                            </Button>
-                          </div>
-                        )}
-                        <OrderItems order={o} mine headed />
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-                        <StatusPill order={o} readyAt={teaReady.readyAt} />
-                        <span className="text-xs font-bold text-stone-400">
-                          {itemCount(o)} {tr(T.items, lang)}
-                        </span>
-                        {served ? (
-                          <Lock className="ml-auto h-4 w-4 text-emerald-600 sm:ml-0" aria-label={T.servedLocked.en} />
-                        ) : (
-                          <div className="ml-auto flex gap-1.5 sm:ml-0">
-                            <Button variant="ghost" size="sm" icon={Pencil} onClick={() => startEdit(o)}>
-                              {tr(T.edit, lang)}
-                            </Button>
-                            <Button variant="ghost" size="sm" icon={X} onClick={() => setCancelTarget(o)} className="!border-red-200 !text-red-600 hover:!bg-red-50">
-                              {tr(T.cancelOrder, lang)}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
+          {/* Today's placed orders live in My History; a one-line summary links there. */}
+          {todayActive.length > 0 && (
+            <div
+              data-testid="active-summary"
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-stone-200/80 bg-white/90 px-4 py-2.5 shadow-sm"
+            >
+              <span className="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-x-2.5 gap-y-1 text-sm font-extrabold text-stone-800 sm:basis-auto">
+                {todayPending > 0 && (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap">
+                    <Hourglass className="h-4 w-4 text-amber-600" />
+                    {todayPending} {tr(T.pending, lang)}
+                  </span>
+                )}
+                {todayPending > 0 && todayAwaiting > 0 && <span className="text-stone-300">·</span>}
+                {todayAwaiting > 0 && (
+                  <span className="flex items-center gap-1.5 whitespace-nowrap text-emerald-700">
+                    <CircleCheck className="h-4 w-4" />
+                    {todayAwaiting} {tr(T.readyToConfirm, lang)}
+                  </span>
+                )}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => setTab("history")} className="w-full shrink-0 justify-center sm:w-auto">
+                {tr(T.viewInHistory, lang)}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </div>
           )}
 
           <div className="grid gap-4 lg:grid-cols-[1fr_400px] lg:items-start">

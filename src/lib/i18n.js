@@ -41,3 +41,9 @@ export function sub(t, lang) {
   if (lang === "en") return "";
   return t[lang] && t.en && t.en !== t[lang] ? t.en : "";
 }
+
+/** Fills "{n}"-style placeholders: fmt("Showing {n} of {total}", { n: 4, total: 12 }). */
+export const fmt = (s, vars) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+
+/** "1 cup" / "2 cups": the singular entry when n is 1. */
+export const plural = (n, one, many, lang) => `${n} ${tr(n === 1 ? one : many, lang)}`;

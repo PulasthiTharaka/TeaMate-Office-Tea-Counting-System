@@ -5,7 +5,7 @@ import { GuestPill, OrderItems, StatusPill } from "./OrderItems.jsx";
 import { cx } from "./ui.jsx";
 import { T } from "../lib/constants.js";
 import { byGroupOrder, isReceived, isServed, itemCount } from "../lib/orders.js";
-import { LOCALES, tr, useLang } from "../lib/i18n.js";
+import { LOCALES, tr, useLang, plural } from "../lib/i18n.js";
 import { formatClock } from "../lib/time.js";
 
 /** Groups a board's orders into one entry per person: [{ uid, userName, orders }] (me first, then guests). */
@@ -100,7 +100,7 @@ export default function OrderCard({ person, onToggleServed, onServeAll, onDelete
             {formatClock(latest, LOCALES[lang])}
           </span>
           <span className="font-black text-stone-600">
-            {orders.reduce((n, o) => n + itemCount(o), 0)} {tr(T.items, lang)}
+            {plural(orders.reduce((n, o) => n + itemCount(o), 0), T.item, T.items, lang)}
           </span>
         </span>
       </div>
