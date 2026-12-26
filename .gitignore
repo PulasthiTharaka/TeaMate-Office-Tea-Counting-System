@@ -35,6 +35,3 @@ desktop.ini
 *.swo
 *~
 
-# Local AI-assistant settings and notes
-.claude/settings.local.json
-GEMINI.md

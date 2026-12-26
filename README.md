@@ -338,3 +338,7 @@ UI strings live in `src/lib/constants.js` (default menu names in `src/lib/menu.j
 - Password reset and account deletion through a Cloud Function (Admin SDK)
 - Monthly consumption exports (CSV)
 - More OfficeMate modules: lunch orders, meeting-room booking, visitor log
+
+## Author
+
+**Pulasthi Gunasekara** · [GitHub](https://github.com/PulasthiTharaka) · [Portfolio](https://portfolio-9b9f7.web.app)
