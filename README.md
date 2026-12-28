@@ -10,6 +10,7 @@ English · සිංහල · தமிழ்
 
 ### 🌐 Live app: **[tea-mate-1dac5.web.app](https://tea-mate-1dac5.web.app)**
 
+[![Tests](https://github.com/PulasthiTharaka/TeaMate-Office-Tea-Counting-System/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PulasthiTharaka/TeaMate-Office-Tea-Counting-System/actions/workflows/tests.yml)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![Vite 8](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-38bdf8?logo=tailwindcss&logoColor=white)
@@ -294,6 +295,8 @@ v4 stores data per department, so v3's top-level `orders`, `config/menu`, `confi
 npm test            # 26 logic tests: tray merging & quantities, guest items, per-group orders, search & filters, custom dates, order timeline, batch sums, receipts, reorder, history, stats, users & access, Sri Lanka time
 npm run test:rules  # 14 security-rules tests (Auth + Firestore emulators, needs Java 21+): roles, isolation, approvals, disabling, Confirm Received, per-group serve/undo
 ```
+
+GitHub Actions runs both test suites and a production build on every pull request and every push to `main`.
 
 `test:rules` uses the demo project `demo-teamate` and never touches a real Firebase project. If Java can't start the emulator on Windows (*"Unable to establish loopback connection"*), point it at a short folder first:
 
