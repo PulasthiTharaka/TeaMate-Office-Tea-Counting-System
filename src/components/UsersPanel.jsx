@@ -41,11 +41,11 @@ import {
 } from "../lib/users.js";
 import {
   AuthError,
-  approveTeaMaker,
+  approveUser,
   createUser,
   disableUser,
   enableUser,
-  rejectTeaMaker,
+  rejectUser,
   removeUser,
   updateUser,
 } from "../services/authService.js";
@@ -129,7 +129,7 @@ function UserModal({ open, mode, user, departments, onClose, onToast }) {
       displayName: user?.displayName ?? "",
       username: user?.username ?? "",
       password: "",
-      role: mode === "approve" ? "teamaker" : (user?.role ?? "staff"),
+      role: user?.role ?? "staff",
       departmentIds: user?.departmentIds ?? [],
     });
     setError(null);
@@ -152,10 +152,8 @@ function UserModal({ open, mode, user, departments, onClose, onToast }) {
     setBusy(true);
     try {
       if (mode === "create") await createUser(form);
-      else if (mode === "approve") {
-        await updateUser(user.uid, { displayName: form.displayName });
-        await approveTeaMaker(user.uid, form.departmentIds);
-      } else
+      else if (mode === "approve") await approveUser(user.uid, form);
+      else
         await updateUser(user.uid, {
           displayName: form.displayName,
           role: form.role,
@@ -180,7 +178,7 @@ function UserModal({ open, mode, user, departments, onClose, onToast }) {
     mode === "create"
       ? T.addUser
       : mode === "approve"
-        ? T.approveTeaMaker
+        ? T.approveAccount
         : T.editUser;
 
   return (
@@ -189,58 +187,56 @@ function UserModal({ open, mode, user, departments, onClose, onToast }) {
         <Bi t={title} />
       </h2>
       <form onSubmit={save} noValidate className="mt-5 space-y-3">
-        {mode !== "approve" && (
-          <div>
-            <p className="mb-1.5 text-sm font-bold text-stone-700">
-              <Bi t={T.role} inline subClassName="text-stone-500" />
-            </p>
-            <div
-              className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1"
-              role="radiogroup"
-              aria-label={T.role.en}
-            >
-              {[
-                { id: "staff", t: T.roleEmployee, icon: User },
-                { id: "teamaker", t: T.roleTeaMaker, icon: ChefHat },
-              ].map(({ id, t, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.role === id}
-                  onClick={() =>
-                    set({
-                      role: id,
-                      departmentIds:
-                        id === "staff"
-                          ? form.departmentIds.slice(0, 1)
-                          : form.departmentIds,
-                    })
-                  }
+        <div>
+          <p className="mb-1.5 text-sm font-bold text-stone-700">
+            <Bi t={T.role} inline subClassName="text-stone-500" />
+          </p>
+          <div
+            className="grid grid-cols-2 gap-1 rounded-2xl bg-stone-100 p-1"
+            role="radiogroup"
+            aria-label={T.role.en}
+          >
+            {[
+              { id: "staff", t: T.roleEmployee, icon: User },
+              { id: "teamaker", t: T.roleTeaMaker, icon: ChefHat },
+            ].map(({ id, t, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={form.role === id}
+                onClick={() =>
+                  set({
+                    role: id,
+                    departmentIds:
+                      id === "staff"
+                        ? form.departmentIds.slice(0, 1)
+                        : form.departmentIds,
+                  })
+                }
+                className={cx(
+                  "flex min-w-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-extrabold transition",
+                  form.role === id
+                    ? "bg-white text-stone-900 shadow-sm"
+                    : "text-stone-500 hover:text-stone-800",
+                )}
+              >
+                <Icon
                   className={cx(
-                    "flex min-w-0 items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-extrabold transition",
-                    form.role === id
-                      ? "bg-white text-stone-900 shadow-sm"
-                      : "text-stone-500 hover:text-stone-800",
+                    "h-4 w-4 shrink-0",
+                    form.role === id && "text-amber-600",
                   )}
-                >
-                  <Icon
-                    className={cx(
-                      "h-4 w-4 shrink-0",
-                      form.role === id && "text-amber-600",
-                    )}
-                  />
-                  <Bi t={t} className="items-start leading-tight" />
-                </button>
-              ))}
-            </div>
-            {mode === "edit" && (
-              <p className="mt-1 text-xs font-medium text-stone-500">
-                <Bi t={T.roleChangeHint} inline />
-              </p>
-            )}
+                />
+                <Bi t={t} className="items-start leading-tight" />
+              </button>
+            ))}
           </div>
-        )}
+          {mode === "edit" && (
+            <p className="mt-1 text-xs font-medium text-stone-500">
+              <Bi t={T.roleChangeHint} inline />
+            </p>
+          )}
+        </div>
         <Field
           label={T.fullName}
           icon={User}
@@ -477,7 +473,7 @@ export default function UsersPanel({ users, departments, selfUid, onToast }) {
   if (!users) return <Loading />;
 
   const reject = (u) =>
-    rejectTeaMaker(u.uid)
+    rejectUser(u.uid)
       .then(() => onToast({ type: "info", ...T.rejectedToast }))
       .catch((err) =>
         onToast({ type: "error", ...T.errSave, detail: err.message }),
@@ -515,8 +511,9 @@ export default function UsersPanel({ users, departments, selfUid, onToast }) {
                 className="flex flex-wrap items-center gap-3 p-3 sm:p-4"
               >
                 <div className="min-w-0 flex-1 basis-52">
-                  <p className="text-base font-extrabold text-stone-900">
-                    {u.displayName}
+                  <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-base font-extrabold text-stone-900">
+                    <span className="min-w-0 break-words">{u.displayName}</span>
+                    <RolePill role={u.role} />
                   </p>
                   <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-stone-500">
                     <span className="font-mono">@{u.username}</span>

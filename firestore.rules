@@ -14,7 +14,7 @@ rules_version = '2';
 //             while pending (served orders are locked), and "Confirm Received"
 //             on their own served orders
 //
-// A profile with active == false (disabled by the admin, or a tea maker request
+// A profile with active == false (disabled by the admin, or a sign-up
 // still awaiting approval) can do nothing except read its own profile.
 //
 // Departments are readable by anyone (the sign-up form lists them); nothing
@@ -121,17 +121,14 @@ service cloud.firestore {
       allow list: if isAdmin();
 
       allow create: if
-        // Self sign-up for one open department: as active staff, or as a tea maker
-        // *request* that stays disabled and pending until the admin approves it.
+        // Self sign-up for one open department, as staff or tea maker: always a *request*
+        // that stays disabled and pending until the admin approves it.
         (signedIn() && request.auth.uid == uid && validProfile(uid) && ownUsername()
           && request.resource.data.departmentIds.size() == 1
           && deptOpen(request.resource.data.departmentIds[0])
-          && (
-            (request.resource.data.role == 'staff' && request.resource.data.active == true
-              && request.resource.data.get('approvalStatus', 'none') == 'none')
-            || (request.resource.data.role == 'teamaker' && request.resource.data.active == false
-              && request.resource.data.approvalStatus == 'pending')
-          ))
+          && request.resource.data.role in ['staff', 'teamaker']
+          && request.resource.data.active == false
+          && request.resource.data.approvalStatus == 'pending')
         // The very first admin, in the same batch that creates config/setup.
         || (signedIn() && request.auth.uid == uid && validProfile(uid) && ownUsername()
           && request.resource.data.role == 'admin'

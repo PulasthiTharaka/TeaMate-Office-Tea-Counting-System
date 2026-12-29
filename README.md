@@ -25,7 +25,7 @@ English · සිංහල · தமிழ்
 
 Twice a day, the office tea maker walks from desk to desk asking who wants what. *Milk tea or plain? Sugar? Two coffees for the visitors?* Orders get forgotten, departments get mixed up, and nobody knows when the tea is ready.
 
-**TeaMate fixes this for the whole building.** Each department gets its own invite QR code. Staff sign up once and order from their phones in English, Sinhala or Tamil, several items at a time, with quantities. Each department's tea makers get a live board that says exactly what to make (*"14× Milk Tea · Normal Sugar"*), tick orders off as they're served, and ring a chime on every device in the department when tea is ready. The admin sees consumption across every department.
+**TeaMate fixes this for the whole building.** Each department gets its own invite QR code. Staff sign up once, the admin approves them, and they order from their phones in English, Sinhala or Tamil, several items at a time, with quantities. Each department's tea makers get a live board that says exactly what to make (*"14× Milk Tea · Normal Sugar"*), tick orders off as they're served, and ring a chime on every device in the department when tea is ready. The admin sees consumption across every department.
 
 ## Screenshots
 
@@ -57,7 +57,7 @@ Twice a day, the office tea maker walks from desk to desk asking who wants what.
 
 | | **Super Admin** | **Tea Maker** | **Staff** |
 | --- | --- | --- | --- |
-| How they get an account | First-run *Set up TeaMate* screen | Created by the admin, or a sign-up request the admin approves | Sign up via a department link / QR, or created by the admin |
+| How they get an account | First-run *Set up TeaMate* screen | Created by the admin, or a sign-up request the admin approves | Sign up via a department link / QR and wait for the admin's approval, or created by the admin |
 | Departments | All | The ones the admin assigns (one or more; switch in the header) | Exactly one |
 | Order tea (self and guests) | – | – | ✅ |
 | Edit / cancel own **pending** orders | – | – | ✅ |
@@ -73,7 +73,7 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
 ## Features
 
 ### Staff: order tea
-- **Sign up with a department link.** Scan the department's QR code (`?dept=it-dept`). The department is pre-selected, so you only pick a username, your full name and a password. Sessions persist across reloads; **Sign Out** is in the header.
+- **Sign up with a department link.** Scan the department's QR code (`?dept=it-dept`). The department is pre-selected, so you only pick a username, your full name and a password. The admin approves the account before the first sign-in. Sessions persist across reloads; **Sign Out** is in the header.
 - **Multi-item orders with quantities.** Tap a drink, choose the sugar level and quick preferences (*Extra Ginger, Strong, Less Milk*), set the quantity with the `− 1 +` stepper (1–10) and **Add to order**. Snacks work the same. One order can hold *1× Milk Tea (Less Sugar) + 1× Coffee (No Sugar) + 2× Wade*. Identical lines merge automatically.
 - **A clean Order tab.** The Order tab opens straight at the menu. Orders you've placed today don't stack on top of it any more; one line sums them up (*2 Pending · 1 Ready to Confirm*) with **View in My History →**.
 - **Edit until served.** While the tea maker hasn't served it, change quantities, add or remove items, or cancel (from My History). Adding more items later in the session adds them to your pending order.
@@ -100,7 +100,7 @@ Every permission in this table is enforced by `firestore.rules`, not just hidden
   - **Edit:** display name, department(s) and **role** (Employee ↔ Tea Maker). Order history is kept, because orders belong to the account, not the role.
   - **Disable / Re-enable:** *Disable* sets `active: false` and stamps `disabledAt`. The person is signed out at once on every open device, can't sign in again (*"Account disabled by Admin"*), and the security rules refuse all of their reads and writes. *Re-enable* restores everything.
   - **Remove:** deletes the TeaMate profile (see the note under the rules below).
-- **Tea Maker approvals.** On the Sign Up screen, an employee can tick **Request Tea Maker access**. The account is created as a Tea Maker that is **disabled and pending** (`active: false`, `approvalStatus: "pending"`), so it can't do anything yet. The Users tab shows a badge and a **Pending Tea Maker requests** card. **Approve** lets you choose the departments and activates the account; **Reject** keeps it blocked (it can still be approved later).
+- **Sign-up approvals.** Every self sign-up, as staff or (with **Request Tea Maker access** ticked) as a tea maker, creates an account that is **disabled and pending** (`active: false`, `approvalStatus: "pending"`), so it can't do anything yet. The Users tab shows a badge and a **Pending sign-up requests** card. **Approve** lets you confirm the role and departments and activates the account; **Reject** keeps it blocked (it can still be approved later).
 
 ### Everywhere
 - **Trilingual UI.** `EN | සිං | தமிழ் | All` on every screen, including sign-in. A single language shows English as a subtitle; **All** shows English with Sinhala and Tamil beneath.
@@ -192,9 +192,9 @@ An **order** (since v4.3 one per group, so each group has its own status and rec
 
 ### How `firestore.rules` protects the data
 
-- **Profiles drive everything.** Each request reads the caller's `users/{uid}`. A missing profile, or one with `active == false` (disabled by the admin, or a Tea Maker request awaiting approval), can do nothing but read its own profile: no orders (not even their own history), menus, boards or tea-ready flags.
+- **Profiles drive everything.** Each request reads the caller's `users/{uid}`. A missing profile, or one with `active == false` (disabled by the admin, or a sign-up awaiting approval), can do nothing but read its own profile: no orders (not even their own history), menus, boards or tea-ready flags.
 - **Setup can happen once.** `config/setup` and the first admin profile are written together and only while no admin exists.
-- **No self-promotion.** Self sign-up can only create an active `staff` profile, or a `teamaker` profile that is **inactive and pending**, for one open department, with the username the account actually signs in with; nobody can approve or re-activate themselves. Only the admin creates accounts for others, approves requests, and switches roles (only between `staff` and `teamaker`). Usernames never change, nobody becomes admin this way, and the admin can't disable or delete themselves.
+- **No self-promotion.** Self sign-up can only create a `staff` or `teamaker` profile that is **inactive and pending**, for one open department, with the username the account actually signs in with; nobody can approve or re-activate themselves. Only the admin creates accounts for others, approves requests, and switches roles (only between `staff` and `teamaker`). Usernames never change, nobody becomes admin this way, and the admin can't disable or delete themselves.
 - **Department isolation.** Staff read their own orders only; tea makers read and manage only their assigned departments; menus and tea-ready flags are visible to department members.
 - **Orders.** Created by the owner, in their own department, as `pending`, with a valid shape (1–20 items, known session, date format, id prefix `date_session_uid_`). The owner may edit or cancel only while pending (and can't move it to another day or session). Tea makers may change only `status`, `servedAt` and `servedBy` (= themself) (Mark Served / Undo, which may also clear the receipt), one group's order at a time, or delete. The owner of a **served** order may set only `receivedAt` and `confirmedBy` (= themself), once; items, quantities and status stay untouched. A pending order can never carry a receipt.
 - **Everything else is closed**, including the TeaMate v3 collections (`orders`, `config/menu`, `kitchenDevices`).
@@ -228,7 +228,7 @@ VITE_ADMIN_PASSWORD=admin123
 npm run dev       # http://localhost:5173
 ```
 
-With no Firebase values, TeaMate runs in **local mode**: everything is stored in this browser, and the admin above is created automatically. Sign in as `admin`, create a department and a tea maker, then open the department's invite link to sign up as staff. (Without `VITE_ADMIN_PASSWORD` you get the setup screen instead.)
+With no Firebase values, TeaMate runs in **local mode**: everything is stored in this browser, and the admin above is created automatically. Sign in as `admin`, create a department and a tea maker, then open the department's invite link to sign up as staff, and approve the request as `admin` in the Users tab. (Without `VITE_ADMIN_PASSWORD` you get the setup screen instead.)
 
 > Local mode is for demos: data stays in one browser, and the browser tabs share one signed-in account.
 >

@@ -80,11 +80,17 @@ function newProfile({ uid, username, displayName, role, departmentIds = [], acti
   });
 }
 
-/** What a self sign-up creates: an active staff account, or a blocked tea maker request awaiting the admin. */
+/** What a self sign-up creates: a blocked staff or tea maker request awaiting the admin. */
 const signUpProfile = ({ uid, username, displayName, deptId, requestTeaMaker }) =>
-  requestTeaMaker
-    ? newProfile({ uid, username, displayName, role: "teamaker", departmentIds: [deptId], active: false, approvalStatus: "pending" })
-    : newProfile({ uid, username, displayName, role: "staff", departmentIds: [deptId] });
+  newProfile({
+    uid,
+    username,
+    displayName,
+    role: requestTeaMaker ? "teamaker" : "staff",
+    departmentIds: [deptId],
+    active: false,
+    approvalStatus: "pending",
+  });
 
 /** Turns an admin edit into profile fields; disabling stamps disabledAt, enabling clears it. */
 function patchFields(patch) {
@@ -163,9 +169,7 @@ const local = {
 
   async signUp({ username, displayName, password, deptId, requestTeaMaker }) {
     const draft = signUpProfile({ uid: "x", username, displayName, deptId, requestTeaMaker });
-    const p = await localAddUser({ username, password, ...draft });
-    if (p.active) writeLocal(LOCAL_KEYS.session, { uid: p.uid });
-    return p.active ? "signedIn" : "pending";
+    await localAddUser({ username, password, ...draft });
   },
 
   async signOut() {
@@ -342,9 +346,7 @@ const remote = {
     await createWithProfile(auth, { username, password }, (uid) =>
       setDoc(doc(db, "users", uid), profileDoc(signUpProfile({ uid, username, displayName, deptId, requestTeaMaker })))
     );
-    if (!requestTeaMaker) return "signedIn";
     await fbSignOut(auth).catch(() => {}); // a request can't do anything until the admin approves it
-    return "pending";
   },
 
   signOut: () => fbSignOut(firebase().auth),
@@ -404,8 +406,8 @@ export async function signIn(username, password) {
 }
 
 /**
- * Self sign-up. Staff are signed straight in ("signedIn"); a Tea Maker request is created
- * disabled and pending, and the caller is left signed out ("pending") until the admin approves.
+ * Self sign-up, as staff or tea maker. The account is created disabled and pending, and the
+ * caller is left signed out until the admin approves it.
  */
 export async function signUp({ username, displayName, password, deptId, requestTeaMaker = false }) {
   checkCredentials(username, password);
@@ -428,7 +430,8 @@ export async function createUser({ username, displayName, password, role, depart
 export const updateUser = (uid, patch) => impl.updateUser(uid, patch);
 export const disableUser = (uid) => impl.updateUser(uid, { active: false });
 export const enableUser = (uid) => impl.updateUser(uid, { active: true });
-/** Admin: approves a tea maker request for the chosen departments. */
-export const approveTeaMaker = (uid, departmentIds) => impl.updateUser(uid, { role: "teamaker", departmentIds, approvalStatus: "approved", active: true });
-export const rejectTeaMaker = (uid) => impl.updateUser(uid, { approvalStatus: "rejected", active: false });
+/** Admin: approves a sign-up request with the chosen name, role and departments. */
+export const approveUser = (uid, { displayName, role, departmentIds }) =>
+  impl.updateUser(uid, { displayName, role, departmentIds, approvalStatus: "approved", active: true });
+export const rejectUser = (uid) => impl.updateUser(uid, { approvalStatus: "rejected", active: false });
 export const removeUser = (uid) => impl.removeUser(uid);

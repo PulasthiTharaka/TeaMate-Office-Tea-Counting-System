@@ -121,16 +121,37 @@ test("departments: anyone can read, only the admin manages them", async () => {
   assert.equal((await getDocs(collection(anon.db, "departments"))).size, 4); // the sign-up form needs this
 });
 
-test("staff sign-up: own profile, role staff, one open department, own username", async () => {
-  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "teamaker", ["it-dept"]))); // no self-promotion
-  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["closed"]))); // closed department
-  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept", "hr"]))); // one department
-  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept"], { username: "admin" }))); // username must match login
-  await denied(setDoc(doc(kasun.db, "users", nimal.uid), profile(nimal, "staff", ["it-dept"]))); // someone else's profile
+test("staff sign-up: own profile, one open department, own username, blocked until approved", async () => {
+  const request = { active: false, approvalStatus: "pending", disabledAt: now };
+  const signUp = (c, target, role, depts, over = {}) => setDoc(doc(c.db, "users", target.uid), profile(target, role, depts, { ...request, ...over }));
+  await denied(signUp(kasun, kasun, "admin", ["it-dept"])); // no self-promotion
+  await denied(signUp(kasun, kasun, "staff", ["closed"])); // closed department
+  await denied(signUp(kasun, kasun, "staff", ["it-dept", "hr"])); // one department
+  await denied(signUp(kasun, kasun, "staff", ["it-dept"], { username: "admin" })); // username must match login
+  await denied(signUp(kasun, nimal, "staff", ["it-dept"])); // someone else's profile
+  await denied(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept"]))); // already active
+  await denied(signUp(kasun, kasun, "staff", ["it-dept"], { active: true }));
+  await denied(signUp(kasun, kasun, "staff", ["it-dept"], { approvalStatus: "approved" }));
+  await denied(signUp(kasun, kasun, "staff", ["it-dept"], { approvalStatus: "none" }));
 
-  await ok(setDoc(doc(kasun.db, "users", kasun.uid), profile(kasun, "staff", ["it-dept"])));
-  await ok(setDoc(doc(nimal.db, "users", nimal.uid), profile(nimal, "staff", ["it-dept"])));
-  await ok(setDoc(doc(sales.db, "users", sales.uid), profile(sales, "staff", ["sales"])));
+  await ok(signUp(kasun, kasun, "staff", ["it-dept"]));
+  await ok(signUp(nimal, nimal, "staff", ["it-dept"]));
+  await ok(signUp(sales, sales, "staff", ["sales"]));
+
+  // Pending: no menu, no orders, no approving yourself.
+  await denied(getDoc(doc(kasun.db, "departments", "it-dept", "menu", "current")));
+  const early = orderFor(kasun, "it-dept");
+  await denied(setDoc(orderRef(kasun, early), early));
+  await denied(updateDoc(doc(kasun.db, "users", kasun.uid), { active: true, approvalStatus: "approved" }));
+
+  // Someone the admin removes can only ask again; they don't get back in by themselves.
+  await ok(deleteDoc(doc(admin.db, "users", nimal.uid)));
+  await denied(setDoc(doc(nimal.db, "users", nimal.uid), profile(nimal, "staff", ["it-dept"])));
+  await ok(signUp(nimal, nimal, "staff", ["it-dept"]));
+
+  for (const c of [kasun, nimal, sales]) {
+    await ok(updateDoc(doc(admin.db, "users", c.uid), { active: true, approvalStatus: "approved", disabledAt: null, updatedAt: now }));
+  }
 
   // Profiles are private: own or admin only.
   await ok(getDoc(doc(kasun.db, "users", kasun.uid)));

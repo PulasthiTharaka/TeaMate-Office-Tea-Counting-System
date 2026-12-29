@@ -81,17 +81,15 @@ export default function AuthScreen({ setup, departments, inviteDeptId, lang, onL
     try {
       if (isSetup) await createAdmin({ username, displayName: fullName, password });
       else if (mode === "signup") {
-        const result = await signUp({ username, displayName: fullName, password, deptId, requestTeaMaker });
-        if (result === "pending") {
-          // The request exists but can't sign in yet: back to Sign In with an explanation.
-          touched.current = true;
-          setMode("signin");
-          setPassword("");
-          setConfirm("");
-          setRequestTeaMaker(false);
-          setNotice(BLOCK_NOTICES.requested);
-          setBusy(false);
-        }
+        await signUp({ username, displayName: fullName, password, deptId, requestTeaMaker });
+        // The request exists but can't sign in yet: back to Sign In with an explanation.
+        touched.current = true;
+        setMode("signin");
+        setPassword("");
+        setConfirm("");
+        setRequestTeaMaker(false);
+        setNotice(BLOCK_NOTICES.requested);
+        setBusy(false);
       } else await signIn(username, password);
       // Success: the auth listener swaps this screen for the app.
     } catch (err) {
