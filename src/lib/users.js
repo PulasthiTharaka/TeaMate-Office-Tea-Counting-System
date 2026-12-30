@@ -101,7 +101,7 @@ export function deptsFor(profile, departments) {
   return departments.filter((d) => profile.departmentIds.includes(d.id));
 }
 
-/** Department invite link, e.g. https://tea-mate-1dac5.web.app/?dept=it-dept */
+/** Department invite link, e.g. https://your-project-id.web.app/?dept=it-dept */
 export function deptLink(deptId, origin = window.location.origin, path = window.location.pathname) {
   return `${origin}${path}?dept=${encodeURIComponent(deptId)}`;
 }

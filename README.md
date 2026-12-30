@@ -8,8 +8,6 @@
 
 English · සිංහල · தமிழ்
 
-### 🌐 Live app: **[tea-mate-1dac5.web.app](https://tea-mate-1dac5.web.app)**
-
 [![Tests](https://github.com/PulasthiTharaka/TeaMate-Office-Tea-Counting-System/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PulasthiTharaka/TeaMate-Office-Tea-Counting-System/actions/workflows/tests.yml)
 ![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
 ![Vite 8](https://img.shields.io/badge/Vite-8-646cff?logo=vite&logoColor=white)
@@ -280,7 +278,7 @@ On **Vercel** instead: import the repo, add the `VITE_FIREBASE_*` and `VITE_ADMI
 Orders live under each department (`departments/{deptId}/orders`), so clear them per department. This removes orders only: users, departments, menus and Auth accounts stay. Check the project id first.
 
 ```bash
-firebase firestore:delete departments/it-dept/orders --recursive --project tea-mate-1dac5 --force
+firebase firestore:delete departments/it-dept/orders --recursive --project your-project-id --force
 ```
 
 ### Upgrading from TeaMate v3
